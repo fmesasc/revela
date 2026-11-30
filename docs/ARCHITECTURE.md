@@ -106,6 +106,8 @@ through a small **port** in `core`, which the editor fills in at start-up:
 - `core/session.js` — what is live in this tab besides the document: the
   presentation on screen, set by `ui/shell/present.js` and read by the phone
   remote (`features/live/remote.js`).
+- `core/milestones.js` — `milestone(kind)`: whatever makes, presents, exports or
+  saves elsewhere says so; `io/cloud/milestones.js` listens (accounts only).
 - `core/vendor.js` — every CDN library with its version, and one `loadScript`
   that loads each once (concurrent calls share the request).
 - `core/store.js` `setDeckFilter` — what every deck from outside goes through;
@@ -136,6 +138,7 @@ src/
     formulas.js                formulas in table cells (=SUM(ABOVE), spreadsheet-style)
     ice.js                     STUN, plus TURN relays from Revela's server (/api/ice) when there is one
     notify.js  session.js  vendor.js   the ports (above)
+    milestones.js              what was done (made, presented, exported, saved elsewhere), said to whoever listens
   i18n/
     index.js                   t(), languages, Spanish as the source and fallback
     strings.js                 the string tables: es, en, fr, de, it, pt, ca
@@ -292,6 +295,7 @@ src/
       onedrive.js              OneDrive as Drive is: linked file, autosave, copies as PDF/PowerPoint
       account.js               the Revela account (official and desktop editions): sign-in, plan,
                                credits, AI through the account, payments
+      milestones.js            signed in: the first time of each milestone, told to the server (privacy.html #uso)
       appstats.js              the desktop app's anonymous count of openings and sign-ins (ONLY after an explicit yes at the first launch; a random UUID in localStorage `revela.appstats.*`; off deletes it and calls /api/app/forget; no account, email or IP): the interface is ui/shell/appstats.js
       clouddocs.js             presentations in Revela's cloud: list, open, sync, share, statistics
       call.js                  video calls through Cloudflare Realtime's SFU
