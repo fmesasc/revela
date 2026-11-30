@@ -177,6 +177,8 @@ src/
       palettes.js              theme colours and theme fonts
       theme.js                 the theme as one thing to edit (colours, two fonts), one undo step
       fonts.js                 font catalogue; Google fonts loaded on demand
+      scriptfonts.js           letters a font lacks (Korean, Thai, Indic, Arabic…): the Noto font after the chosen one,
+                               on the editor's pages, in the exported page, pictures and PowerPoint
       gallery.js               starter decks from a palette, fonts, masters and layouts
       designer.js              design ideas for the current slide
       brandkit.js              brand kits kept in this browser (colours, fonts, logos)

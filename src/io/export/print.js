@@ -4,12 +4,21 @@ import { state } from '../../core/store.js';
 import { MODEL_VIEWER } from '../../core/vendor.js';
 import { alertUser } from '../../core/notify.js';
 import { tableCSS, levelCSS } from '../../render/svg.js';
-import { googleFontLinks } from '../../features/design/fonts.js';
+import { googleFontLinks, scriptFontsTag } from '../../features/design/fonts.js';
 import { deckFg, deckBodyFont } from '../../features/design/palettes.js';
 import { t } from '../../i18n/index.js';
 import { blocksOf, blockHTML, esc } from '../formats/html.js';
 import { watermarkHTML } from '../../features/document/watermark.js';
 import { milestone } from '../../core/milestones.js';
+
+// The end of a printed document: printed once it has loaded — and, with letters that need a Noto font
+// (scriptfonts.js), once those have arrived (8 s at most).
+function printBody(deck, content) {
+  const noto = scriptFontsTag(deck);
+  const go = noto ? 'var d=0,p=function(){if(!d){d=1;window.print();}};setTimeout(p,8000);setTimeout(function(){document.fonts.ready.then(function(){setTimeout(p,200);});},400)'
+    : 'setTimeout(function(){window.print();},400)';
+  return `<body onload="${go}">\n${content}\n${noto ? noto + '\n' : ''}</body></html>`;
+}
 
 // A print‑oriented document: one slide per page, sized to the deck. The user
 // prints it and chooses "Save as PDF" (works in every browser, no plugins).
@@ -31,9 +40,7 @@ ${googleFontLinks(deck)}
  model-viewer,img,video,iframe{width:100%;height:100%}
  ${tableCSS()}${levelCSS()}
 </style></head>
-<body onload="setTimeout(function(){window.print();},400)">
-${pages}
-</body></html>`;
+${printBody(deck, pages)}`;
 }
 
 // Handouts and notes pages (PowerPoint "Print > Handouts / Notes Pages"):
@@ -81,9 +88,7 @@ ${googleFontLinks(deck)}
  .notes{white-space:pre-wrap;font-size:12pt;line-height:1.5;margin-top:10mm;flex:1}
  ${tableCSS()}${levelCSS()}
 </style></head>
-<body onload="setTimeout(function(){window.print();},400)">
-${pages.join('\n')}
-</body></html>`;
+${printBody(deck, pages.join('\n'))}`;
 }
 
 // Prints a document: in a window of its own, or, if the browser blocks pop-ups, from a hidden frame in

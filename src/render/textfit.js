@@ -6,8 +6,9 @@
 // every export agree. b.shrink === false keeps the size as it is.
 
 // Width of a character, in ems, for heavy (800) letters.
-// (Measured on the usual sans-serif faces, a little generous: other fonts may be wider.)
-const em = ch => (ch === ' ' ? 0.3 : /[.,;:!¡'|ijlíI1]/.test(ch) ? 0.36 : /[MWmw@%]/.test(ch) ? 1 : /[A-ZÁÉÍÓÚÑÜ]/.test(ch) ? 0.78 : /[0-9]/.test(ch) ? 0.7 : 0.66);
+// (Measured on the usual sans-serif faces, a little generous: other fonts may be wider. Chinese, Japanese and Korean
+// letters are as wide as they are tall.)
+const em = ch => (ch === ' ' ? 0.3 : /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/.test(ch) ? 1 : /[.,;:!¡'|ijlíI1]/.test(ch) ? 0.36 : /[MWmw@%]/.test(ch) ? 1 : /[A-ZÁÉÍÓÚÑÜ]/.test(ch) ? 0.78 : /[0-9]/.test(ch) ? 0.7 : 0.66);
 const widthOf = (s, fs, ls) => [...s].reduce((a, ch) => a + em(ch) * fs + ls, 0);
 
 // The paragraphs of the text (line breaks, <div>, <p>, <br>, <li>), as plain text.

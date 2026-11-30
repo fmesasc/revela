@@ -8,12 +8,14 @@
 import { PEERJS, loadScript } from '../../core/vendor.js';
 import { peerOptions } from '../../core/ice.js';
 import { t } from '../../i18n/index.js';
+import { followScriptFonts } from '../../features/design/scriptfonts.js';
 
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem('revela.remote.' + k); localStorage.setItem('revela.remote.' + k, v); } catch {} return null; };
 
 let conn = null, peer = null, blackOn = false, startAt = null, timerInt = null, cur = { index: 0, presenting: false, aspect: 16 / 9 };
 let tool = store('tool') || 'laser', view = store('view') || 'notes', zoom = 1, wake = null, paired = false;
+followScriptFonts($('title'), $('notes'), $('nextnotes'));   // (the presentation's text, in whatever letters)
 const params = new URLSearchParams(location.search);
 let key = params.get('k') || '';
 // The token this phone got when it was let in (for coming back after a drop), for the code it was for.

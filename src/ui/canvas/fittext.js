@@ -5,7 +5,8 @@
 import { styled } from '../../features/document/master.js';
 import { originalText } from '../../features/content/tplang.js';
 import { styleRich } from './content.js';
-import { ensureDeckFonts } from '../../features/design/fonts.js';
+import { ensureDeckFonts, webFamilies } from '../../features/design/fonts.js';
+import { prepareScriptFonts, applyScriptFonts, deckScripts } from '../../features/design/scriptfonts.js';
 
 // Text objects measured as the editor draws them (with the presentation's own letters): → { spills(b, slide, html),
 // shrink(b, slide), done() }. shrink: smaller in 5 % steps, down to 55 %, until it fits (its size and the sizes in it).
@@ -22,13 +23,16 @@ async function measurer(deck, todo) {
   stage.style.cssText = `position:fixed;left:-20000px;top:0;width:${deck.size?.w || 1280}px;height:${deck.size?.h || 720}px;visibility:hidden;pointer-events:none`;
   stage.style.fontFamily = deck.bodyFont || '';                    // (as the canvas: the presentation's letters by default)
   document.body.appendChild(stage);
+  // (Letters those don't have, Korean or Thai say: their Noto font loaded too, and put in each box measured.)
+  const { serif, lang } = deckScripts(deck);
+  await prepareScriptFonts(stage, { text: todo.map(([b]) => b.html).join(' '), web: webFamilies(deck), serif, lang, ms: 4000 });
   const block = document.createElement('div'), rich = document.createElement('div');
   block.className = 'block'; rich.className = 'rich'; block.appendChild(rich); stage.appendChild(block);
   // (Does the text's ink go past the box? As tools/audit-templates.py checks it.)
   const spills = (b, slide, html) => {
     if (b.vertical) return false;                                   // (vertical text: left as it is)
     block.style.cssText = `position:absolute;left:0;top:0;width:${b.w}px;height:${b.h}px`;
-    styleRich(rich, styled(b, slide, deck)); rich.innerHTML = html;
+    styleRich(rich, styled(b, slide, deck)); rich.innerHTML = html; applyScriptFonts(rich);
     const box = block.getBoundingClientRect(), w = document.createTreeWalker(rich, NodeFilter.SHOW_TEXT), r = document.createRange();
     for (let n; (n = w.nextNode());) {
       if (!n.textContent.trim()) continue;

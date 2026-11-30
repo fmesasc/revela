@@ -64,6 +64,7 @@ on:
       - 'src/features/design/fonts.js'
       - 'src/features/design/gallery.js'
       - 'src/features/design/palettes.js'
+      - 'src/features/design/scriptfonts.js'
       - 'src/features/document/blocks.js'
       - 'src/features/document/imgshrink.js'
       - 'src/features/document/master.js'

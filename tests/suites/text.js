@@ -1,6 +1,6 @@
 // Text and formatting: fonts, paragraphs, lists, styles, WordArt, links, find & replace, languages.
 
-export default async function ({ R, D, frame, test, sleep, assert, eq, reset, slide, last, select, richOf, newText }) {
+export default async function ({ R, D, frame, test, sleep, waitFor, assert, eq, reset, slide, last, select, richOf, newText }) {
   await test('varias cajas seleccionadas: aumentar la letra, negrita, fuente, alineación… a todas (cada una desde su tamaño)', async () => {
     reset(); const mk = (html, size, y) => { R.blocks.addText(); const b = last(); b.html = html; b.fontSize = size; b.y = y; return b; };
     const a = mk('Uno', 20, 100), b = mk('Dos', 28, 220), c = mk('Tres', 40, 340);
@@ -778,5 +778,128 @@ export default async function ({ R, D, frame, test, sleep, assert, eq, reset, sl
     eq(R.master.styled(b, slide()).lineHeight, 1, '1 también se respeta (no se confunde con «sin valor»)');
     // Saved and reloaded with the presentation.
     eq(JSON.parse(JSON.stringify(R.state.deck)).lineHeight, 1.4, 'se guarda con la presentación');
+  });
+
+  await test('letras sin fuente: cada escritura se detecta y pide su Noto; el latín no pide nada', async () => {
+    const W = frame.contentWindow, S = await W.eval("import('/src/features/design/scriptfonts.js')");
+    const samples = { hangul: '한글', kana: 'ひらがなカタカナ', han: '中文', thai: 'ไทย', lao: 'ລາວ', devanagari: 'हिन्दी', bengali: 'বাংলা', gurmukhi: 'ਪੰਜਾਬੀ',
+      gujarati: 'ગુજરાતી', oriya: 'ଓଡ଼ିଆ', tamil: 'தமிழ்', telugu: 'తెలుగు', kannada: 'ಕನ್ನಡ', malayalam: 'മലയാളം', sinhala: 'සිංහල', myanmar: 'မြန်မာ', georgian: 'ქართული',
+      armenian: 'Հայերեն', hebrew: 'עברית', arabic: 'العربية', ethiopic: 'አማርኛ', khmer: 'ខ្មែរ' };
+    for (const [k, text] of Object.entries(samples)) {
+      eq(S.scriptsOf('Abc ' + text).join(), k, 'detecta ' + k);
+      const f = S.fallbackFamilies([k]); eq(f.sans.length, 1, 'una familia para ' + k); assert(/^Noto Sans /.test(f.sans[0]) && /^Noto (Serif|Naskh) /.test(f.serif[0]), f.sans + ' / ' + f.serif);
+    }
+    eq(S.scriptsOf('Año, façade, Ελληνικά, Кириллица, tiếng Việt ẞ — «€» • → 😀 ﻿ ½').join(), '', 'latín, griego, cirílico, signos y emoji: nada');
+    // Los caracteres chinos, según el idioma; si no lo dice, por las otras letras.
+    const han = (extra, lang) => S.fallbackFamilies(['han', ...extra], lang).sans[0];
+    eq([han([], ''), han([], 'zh-CN'), han([], 'zh-TW'), han([], 'zh-Hant'), han([], 'ja-JP'), han([], 'ko'), han(['kana'], ''), han(['hangul'], '')].map(f => f.slice(-2)).join(),
+      'SC,SC,TC,TC,JP,KR,JP,KR', 'región de los caracteres chinos');
+    const M = R.model, d = M.emptyDeck(); d.slides[0].blocks[0].html = 'Solo latín: ¿qué tal?';
+    eq(S.deckScripts(d).scripts.size, 0, 'una presentación latina');
+    const F = await W.eval("import('/src/features/design/fonts.js')"), plain = R.io.buildHTML(d, { inApp: false });
+    eq(F.scriptFontsTag(d), '', 'sin guion'); assert(!/Noto|rv-fb|data-rv-script/.test(plain), 'su página no cambia ni pide nada');
+    // Se vuelve a mirar cuando cambia el texto (se recuerda mientras no cambie), también en notas, tablas y patrón.
+    d.slides[0].blocks[0].html = '안녕'; eq([...S.deckScripts(d).scripts].join(), 'hangul', 'al escribir');
+    d.slides[0].blocks[0].html = 'hola'; eq(S.deckScripts(d).scripts.size, 0, 'al borrar');
+    d.slides[0].notes = 'ไทย'; d.slides[0].blocks.push({ id: 't1', type: 'table', rows: [['עברית']] });
+    eq([...S.deckScripts(d).scripts].sort().join(), 'hebrew,thai', 'tabla y notas');
+  });
+
+  await test('letras sin fuente: la fuente elegida sigue primera; Noto de reserva (antes de la genérica solo con fuentes web)', async () => {
+    const W = frame.contentWindow, S = await W.eval("import('/src/features/design/scriptfonts.js')");
+    const box = D.createElement('iframe'); box.style.display = 'none'; D.body.appendChild(box);
+    try {
+      const doc = box.contentDocument;
+      doc.body.innerHTML = `<style>.s{font-family:Lora,serif}</style><div id="a" style="font-family:Montserrat,sans-serif"><b>한글</b></div><div id="b" style="font-family:Arial,sans-serif">한글</div>
+        <div id="c" class="s">한글</div><div id="d" style="font-family:Montserrat,sans-serif">latín <span id="e" style="font-family:Lobster,cursive">한</span></div><div id="f" style="font-family:Oswald,sans-serif">solo latín</div>`;
+      const cfg = S.runtimeConfig(S.fallbackFamilies(['hangul']), ['montserrat', 'lora', 'lobster', 'oswald'], true);
+      const rt = S.scriptFontsRuntime(cfg, doc); rt.apply(doc.body);
+      const of = id => box.contentWindow.getComputedStyle(doc.getElementById(id)).fontFamily.replace(/"/g, '');
+      eq(of('a'), 'Montserrat, rv-fb, Noto Sans KR, sans-serif', 'fuente web');
+      eq(of('b'), 'Arial, sans-serif, rv-fb, Noto Sans KR', 'fuente del sistema: al final, el latín no cambia');
+      eq(of('c'), 'Lora, rv-fbi, Noto Serif KR, serif', 'con serifa, la Noto con serifa');
+      eq(of('e'), 'Lobster, rv-fb, Noto Sans KR, cursive', 'un trozo con su propia fuente');
+      eq(of('f'), 'Oswald, sans-serif', 'lo que no tiene esas letras, igual');
+      rt.apply(doc.body); eq(of('a'), 'Montserrat, rv-fb, Noto Sans KR, sans-serif', 'dos veces no repite');
+      // Lo escrito se limpia al leer el HTML: la fuente propia se queda, lo añadido no.
+      eq(S.stripFallback(doc.getElementById('d').innerHTML).replace(/"|&quot;/g, ''), 'latín <span id=e style=font-family: Lobster, cursive;>한</span>', 'sin lo añadido');
+      doc.body.innerHTML = '<div id="r" style="font-family:Montserrat,sans-serif"><div><span style="color:red">x</span></div></div>';
+      const inner = doc.querySelector('span'); inner.textContent = '한';
+      inner.style.fontFamily = 'Montserrat, rv-fbi, "Noto Sans KR", sans-serif';
+      eq(S.stripFallback(doc.getElementById('r').innerHTML), '<div><span style="color: red; ">x</span></div>'.replace('x', '한'), 'una declaración heredada, fuera entera');
+      eq(S.stripFallback('<font style="font-family: &quot;Malgun Gothic&quot;, &quot;Noto Sans KR&quot;, sans-serif;">a</font>'), '<font style="font-family: &quot;Malgun Gothic&quot;, &quot;Noto Sans KR&quot;, sans-serif;">a</font>', 'una Noto elegida por la persona se queda');
+    } finally { box.remove(); }
+  });
+
+  await test('letras sin fuente en el editor: el lienzo y las miniaturas llevan la reserva, el modelo queda limpio, y «Reducir si no cabe» se recalcula al llegar la fuente', async () => {
+    reset(); const W = frame.contentWindow, b = newText();
+    R.store.commit(() => { const x = slide().blocks.find(y => y.id === b.id); x.fontFamily = "'Montserrat', sans-serif"; x.html = '한글 <span style="font-family: Lobster, cursive;">테스트</span>'; }); R.render();
+    await waitFor(() => /Noto Sans KR/.test(W.getComputedStyle(richOf(b)).fontFamily), 3000);
+    assert(/^Montserrat, rv-fb, "Noto Sans KR".*sans-serif$/.test(W.getComputedStyle(richOf(b)).fontFamily), 'lienzo: ' + W.getComputedStyle(richOf(b)).fontFamily);
+    assert(/Noto Sans KR/.test(W.getComputedStyle(richOf(b).querySelector('span')).fontFamily), 'el trozo con otra fuente');
+    assert(D.querySelector('link[data-rv-script][href*="Noto+Sans+KR"]'), 'pide su hoja de estilos');
+    await waitFor(() => [...D.querySelectorAll('#navigator .thumb-inner *')].some(e => /한/.test(e.textContent) && /Noto Sans KR/.test(W.getComputedStyle(e).fontFamily)), 3000);
+    assert([...D.querySelectorAll('#navigator .thumb-inner *')].some(e => /한/.test(e.textContent) && /Noto Sans KR/.test(W.getComputedStyle(e).fontFamily)), 'miniatura');
+    // Lo que se lee del lienzo (al escribir) no se queda en la presentación.
+    R.store.commit(() => { const x = slide().blocks.find(y => y.id === b.id); x.html = richOf(b).innerHTML; }); R.render(); await sleep(30);
+    assert(!/rv-fb|Noto/.test(slide().blocks.find(y => y.id === b.id).html), 'modelo limpio: ' + slide().blocks.find(y => y.id === b.id).html);
+    // Al llegar la fuente: la caja que ya no cabe se reduce.
+    R.store.commit(() => { Object.assign(slide().blocks.find(y => y.id === b.id), { shrink: true, fontSize: 60, w: 300, h: 100, html: '한글 테스트 '.repeat(12) }); }); R.render(); await sleep(30);
+    const T = await W.eval("import('/src/ui/shell/textaids.js')");
+    eq(T.refitForFonts([{ family: 'Otra' }]), false, 'otra fuente: nada');
+    T.refitForFonts([{ family: 'Noto Sans KR' }]); await sleep(30);
+    assert(slide().blocks.find(y => y.id === b.id).fontSize < 60, 'más pequeña: ' + slide().blocks.find(y => y.id === b.id).fontSize);
+  });
+
+  await test('letras sin fuente al exportar: HTML, impresión, sin conexión (solo los trozos usados) y PowerPoint', async () => {
+    reset(); const W = frame.contentWindow, M = R.model, d = M.emptyDeck();
+    d.bodyFont = "'Montserrat', sans-serif"; d.slides[0].blocks[0].html = '한글 테스트';
+    const html = R.io.buildHTML(d, { inApp: false });
+    assert(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Noto\+Sans\+KR:wght@400;700&display=swap" data-rv-script>/.test(html), 'su hoja de estilos');
+    assert(!/Noto\+Serif|Noto\+Sans\+Thai|[?&]text=/.test(html), 'solo lo que usa, y el texto no va en la petición');
+    assert(html.includes('scriptFontsRuntime(cfg, doc)') && html.includes('"Noto Sans KR"'), 'el guion que completa las pilas va dentro');
+    const P = await W.eval("import('/src/io/export/print.js')");
+    for (const p of [P.buildPrintHTML(d), P.buildHandoutHTML(d, 'notes')]) assert(/Noto\+Sans\+KR/.test(p) && p.includes('scriptFontsRuntime') && p.includes('document.fonts.ready'), 'imprimir');
+    assert(!P.buildPrintHTML(M.emptyDeck()).includes('scriptFontsRuntime'), 'imprimir en latín: como antes');
+    // La página exportada, abierta: el texto lleva la reserva.
+    const f = D.createElement('iframe'); f.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:540px;visibility:hidden'; D.body.appendChild(f);
+    try {
+      f.src = URL.createObjectURL(new Blob([html.replace('hash:true', 'hash:false')], { type: 'text/html' }));
+      const found = () => { const doc = f.contentDocument; return doc && [...doc.querySelectorAll('.stage *')].find(e => /Noto Sans KR/.test(f.contentWindow.getComputedStyle(e).fontFamily) && /한/.test(e.textContent)); };
+      assert(await waitFor(found, 15000), 'en la presentación exportada');
+    } finally { f.remove(); }
+    // Sin conexión: solo los trozos con esas letras (ni el latino de Noto), y los dos grosores en uno.
+    const O = await W.eval("import('/src/io/formats/offline-libs.js')"), real = W.fetch;
+    const face = (w, name, range) => `@font-face {\n  font-family: 'Noto Sans KR';\n  font-weight: ${w};\n  src: url(https://fonts.gstatic.com/s/prueba/${name}.woff2) format('woff2');\n  unicode-range: ${range};\n}\n`;
+    const css = [400, 700].map(w => face(w, 'usado', 'U+d55c-d55c, U+ae00') + face(w, 'otro', 'U+ac00-ac10') + face(w, 'latino', 'U+0000-00FF')).join('');
+    const asked = [];
+    W.fetch = async u => { asked.push(String(u)); return new W.Response(/css2/.test(u) ? css : new Uint8Array([1, 2, 3])); };
+    try {
+      const r = await O.inlineLibs('<html><head><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:prueba" data-rv-script></head><body>abc 한글</body></html>');
+      eq((r.html.match(/@font-face/g) || []).length, 1, 'una sola cara'); assert(/font-weight: 400 700/.test(r.html) && /data:font\/woff2;base64,AQID/.test(r.html), 'los dos grosores, dentro');
+      eq(asked.filter(u => /gstatic/.test(u)).join(), 'https://fonts.gstatic.com/s/prueba/usado.woff2', 'no baja los demás trozos');
+    } finally { W.fetch = real; }
+    // PowerPoint: la fuente para asiático o complejo.
+    const S = await W.eval("import('/src/features/design/scriptfonts.js')");
+    const run = (t, face) => `<a:r><a:rPr lang="es"><a:latin typeface="${face}"/><a:ea typeface="${face}" charset="-122"/><a:cs typeface="${face}"/></a:rPr><a:t>${t}</a:t></a:r>`;
+    const out = (t, face) => [...S.officeScriptFaces(run(t, face), { latinOnly: x => x !== 'Calibri' }).matchAll(/typeface="([^"]+)"/g)].map(m => m[1]).join('|');
+    eq(out('한글', 'Montserrat'), 'Montserrat|Noto Sans KR|Montserrat', 'asiático');
+    eq(out('ไทย', 'Lora'), 'Lora|Lora|Noto Serif Thai', 'complejo, con serifa');
+    eq(out('שלום', 'Arial'), 'Arial|Arial|Arial', 'Arial ya tiene hebreo'); eq(out('한글', 'Calibri'), 'Calibri|Calibri|Calibri', 'una fuente de Office: como estaba');
+    eq(out('latín', 'Montserrat'), 'Montserrat|Montserrat|Montserrat', 'latín: como estaba');
+  });
+
+  await test('letras sin fuente en las páginas del móvil (voto y mando): el texto que llega pide su fuente', async () => {
+    const W = frame.contentWindow, S = await W.eval("import('/src/features/design/scriptfonts.js')");
+    const box = D.createElement('iframe'); box.style.display = 'none'; D.body.appendChild(box);
+    try {
+      const doc = box.contentDocument; doc.body.innerHTML = '<div id="q" style="font-family:sans-serif">hola</div>';
+      S.followScriptFonts(doc.getElementById('q'));
+      eq(doc.querySelectorAll('link').length, 0, 'en latín no pide nada');
+      doc.getElementById('q').textContent = 'ქართული';
+      await waitFor(() => doc.querySelector('link[href*="Noto+Sans+Georgian"]') && /Georgian/.test(doc.getElementById('q').style.fontFamily), 3000);
+      assert(/sans-serif, rv-fbi?, "Noto Sans Georgian"/.test(doc.getElementById('q').style.fontFamily), doc.getElementById('q').style.fontFamily);
+    } finally { box.remove(); }
+    for (const p of ['vote', 'remote']) assert((await (await fetch(`/src/apps/${p}/main.js`)).text()).includes('followScriptFonts('), p);
   });
 }

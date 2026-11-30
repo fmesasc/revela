@@ -11,11 +11,13 @@ import { peerOptions } from '../../core/ice.js';
 import { GOOGLE } from '../../core/config.js';
 import { readingItems, readingHTML } from '../../io/runtime/reading.js';
 import { activityGame, GAME_WORDS } from '../../io/runtime/games.js';
+import { followScriptFonts } from '../../features/design/scriptfonts.js';
 
 const $ = s => document.querySelector(s);
 const show = id => ['join', 'poll', 'wait'].forEach(x => { $('#' + x).hidden = x !== id; });
 const voter = (() => { try { let v = localStorage.getItem('revela.voter'); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('revela.voter', v); } return v; } catch { return Math.random().toString(36).slice(2); } })();
 let conn = null, poll = null, answer = null;
+followScriptFonts(document.body);                    // (a question or answer in Korean, Thai…: with its Noto font)
 let authed = false, room = null, laterAt = null;     // (through the server: signed in or not; the room; a poll by link)
 
 const loadPeer = () => loadScript(PEERJS, 'Peer');

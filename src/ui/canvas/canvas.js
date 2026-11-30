@@ -30,6 +30,7 @@ import { masterBlocksFor, PH_PROMPT, styled, viewBackground } from '../../featur
 import { stageBackground } from '../../io/formats/html.js';
 import { styleRich, paintWebCard, paintMath, pollSig, renderSlideRef, figIndexHTML, connectorHTML, applyImgStyle, applyModelAttrs, content, hostOf, hasInlineMath, renderInlineMath, paintCode, setupCode, tableSig, fillTable, markTableCells, fileSig, paintFile, paintTabs, setupTable, setupText, setupMath, setupModel, setupEmbed } from './content.js';
 import { mapPreviewHTML, mapSig } from '../../features/content/geomap.js';
+import { applyScriptFonts } from '../../features/design/scriptfonts.js';
 import { mediaViewCurrent } from './mediaview.js';
 import { cameraViewCurrent, syncCameras } from './cameraview.js';
 import { paintLottie } from './lottieview.js';
@@ -200,7 +201,7 @@ export function fitFontSize(b, shrinkOnly = false, top = null) {
   const el = stage.querySelector(`.block[data-id="${b.id}"] .rich`); if (!el) return b.fontSize || 40;
   const probe = el.cloneNode(true); probe.removeAttribute('contenteditable');
   Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', left: '-99999px', top: '0', width: b.w + 'px', height: 'auto', display: 'block' });
-  stage.appendChild(probe);
+  stage.appendChild(probe); applyScriptFonts(probe);
   const fits = size => { probe.style.fontSize = size + 'px'; probe.style.columnCount = ''; return probe.scrollHeight <= b.h + 1 && probe.scrollWidth <= b.w + 1; };
   let lo = 8, hi = shrinkOnly ? (top || b.fontSize || 40) : 400;
   if (shrinkOnly && fits(hi)) { probe.remove(); return hi; }

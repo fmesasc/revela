@@ -3,6 +3,7 @@
 // the export embeds just the families the deck really uses.
 
 import { styleFont } from './palettes.js';          // (each imports the other: used only when called)
+import { deckScripts, fallbackFamilies, runtimeConfig, scriptFontsRuntime, scriptFontURL, useScripts } from './scriptfonts.js';
 
 export const FONTS = [
   { name: 'Predeterminada', stack: '' },
@@ -164,13 +165,33 @@ function familiesOf(b) {
 // saved or imported project so its text renders in the right fonts.
 export function ensureDeckFonts(deck) {
   for (const f of googleFamiliesInDeck(deck)) inject(f);
+  // Letters those fonts don't have (Korean, Thai…): their Noto font, after the chosen one (scriptfonts.js).
+  const { scripts, serif, lang } = deckScripts(deck);
+  if (scripts.size) useScripts(scripts, { serif, lang, web: webFamilies(deck) });
+}
+// The families that are web fonts (they surely have the Latin letters).
+export const webFamilies = deck => [...new Set([...GOOGLE.values(), ...googleFamiliesInDeck(deck), ...customFonts(deck).map(f => f.name)])];
+// What the exported presentation needs for those letters: the Noto families its page doesn't ask for yet, and the
+// script that completes its stacks. Nothing at all for a presentation with only Latin, Greek or Cyrillic letters.
+function scriptPlan(deck) {
+  const d = deckScripts(deck); if (!d.scripts.size) return null;
+  const fams = fallbackFamilies(d.scripts, d.lang), asked = new Set(googleFamiliesInDeck(deck));
+  return { ...d, fams, load: (d.serif ? [...fams.sans, ...fams.serif] : fams.sans).filter(f => !asked.has(f)) };
+}
+export function scriptFontsTag(deck) {
+  const p = scriptPlan(deck); if (!p) return '';
+  const web = [...googleFamiliesInDeck(deck), ...customFonts(deck).map(f => f.name)];
+  const cfg = JSON.stringify(runtimeConfig(p.fams, web, p.serif)).replace(/</g, '\\u003c');
+  return `<script>(function(){var f=(${scriptFontsRuntime})(${cfg});f.apply(document.body);f.watch();})();</script>`;
 }
 
 // <link> tags to embed those families in the exported presentation (and the
 // presentation's own fonts, below, inside it).
 export function googleFontLinks(deck) {
   const fams = googleFamiliesInDeck(deck);
-  return fams.map(f => `<link rel="stylesheet" href="${googleUrl(f)}">`).join('\n') + (customFonts(deck).length ? `\n<style>${customFontCSS(deck)}</style>` : '');
+  // (data-rv-script: fallback families — offline, only the pieces with those letters go inside.)
+  const noto = (scriptPlan(deck)?.load || []).map(f => `\n<link rel="stylesheet" href="${scriptFontURL(f)}" data-rv-script>`).join('');
+  return fams.map(f => `<link rel="stylesheet" href="${googleUrl(f)}">`).join('\n') + noto + (customFonts(deck).length ? `\n<style>${customFontCSS(deck)}</style>` : '');
 }
 
 // The presentation's own fonts (a school's or a brand's .ttf, .otf, .woff):

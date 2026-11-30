@@ -26,6 +26,8 @@ import { masterBlocksFor, isEmptyPlaceholder, styled, styleKind } from '../../fe
 import { PPTXGEN, JSZIP, loadScript } from '../../core/vendor.js';
 import { animTimeline, animEntries, isEntrance, motionPoints } from '../../features/animation/transitions.js';
 import { download } from '../files.js';
+import { FONTS } from '../../features/design/fonts.js';
+import { officeScriptFaces, deckScripts } from '../../features/design/scriptfonts.js';
 import { writeTheme } from './ooxml-theme.js';
 import { portable } from '../../core/mediastore.js';
 import { milestone } from '../../core/milestones.js';
@@ -762,12 +764,19 @@ async function addMotion(blob, deck, progress = null, media = null) {
   const JSZip = await loadScript(JSZIP, 'JSZip');
   const zip = await JSZip.loadAsync(blob);
   await writeTheme(zip, deck);                            // (the deck's theme instead of PptxGenJS's Office one)
+  // (Korean, Thai… in a font that lacks those letters: their own face declared — features/design/scriptfonts.js.)
+  const list = new Set(FONTS.filter(f => f.stack).map(f => f.name.toLowerCase())), used = deckScripts(deck);
+  const faces = { latinOnly: f => list.has(f.toLowerCase()), lang: used.lang, all: used.scripts };
+  for (const f of Object.keys(zip.files).filter(f => /^ppt\/(slideLayouts|slideMasters)\/\w+\.xml$/.test(f))) {
+    const x = await zip.file(f).async('string'), y = officeScriptFaces(x, faces); if (x !== y) zip.file(f, y);
+  }
   for (let i = 0; i < deck.slides.length; i++) {
     await breathe();
     const f = zip.file(`ppt/slides/slide${i + 1}.xml`); if (!f) continue;
     let xml = await f.async('string');
     const spids = new Map([...xml.matchAll(/<p:cNvPr id="(\d+)" name="rv-([^"]+)"/g)].map(m => [m[2], m[1]]));
     const extra = transitionXML(deck.slides[i], deck) + timingXML(deck.slides[i], spids, deck);
+    const plain = xml; xml = officeScriptFaces(xml, faces); const refaced = xml !== plain;
     // Pictures cropped (filled, or with their edges trimmed): PowerPoint's srcRect.
     for (const [id, c] of picCrops) {
       if (!spids.has(id)) continue;                         // (another slide's: not searched for through this one's XML)
@@ -792,7 +801,7 @@ async function addMotion(blob, deck, progress = null, media = null) {
     // Objects hidden in the selection pane: hidden in PowerPoint's too.
     const hidden = deck.slides[i].blocks.filter(b => b.hidden && spids.has(b.id));
     for (const b of hidden) xml = xml.replace(`<p:cNvPr id="${spids.get(b.id)}" name="rv-${b.id}"`, m => m + ' hidden="1"');
-    if (!extra) { if (hidden.length || xml.includes('<a:srcRect') || xml.includes('<a:tabLst>')) zip.file(`ppt/slides/slide${i + 1}.xml`, xml); continue; }
+    if (!extra) { if (refaced || hidden.length || xml.includes('<a:srcRect') || xml.includes('<a:tabLst>')) zip.file(`ppt/slides/slide${i + 1}.xml`, xml); continue; }
     // Schema order: cSld, clrMapOvr, transition, timing, extLst.
     xml = xml.includes('</p:clrMapOvr>') ? xml.replace('</p:clrMapOvr>', '</p:clrMapOvr>' + extra)
       : xml.replace(/(<p:extLst>[\s\S]*<\/p:extLst>)?\s*<\/p:sld>\s*$/, m => extra + m);

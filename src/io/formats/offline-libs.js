@@ -7,6 +7,7 @@
 // A new library in core/vendor.js that a page loads must be registered in GROUPS below, and its runtime must load it
 // through `window.__rvLib` (CONTRIBUTING.md); the export test fails on any CDN address left in an offline page.
 
+import { hasScriptLetters } from '../../features/design/scriptfonts.js';
 import { KATEX, MODEL_VIEWER, GIFUCT, PDFJS, PANNELLUM, MAPLIBRE, MAPLIBRE_RTL, LOTTIE, FLAG_ICONS } from '../../core/vendor.js';
 
 const NPM_ROOT = 'https://cdn.jsdelivr.net';
@@ -28,6 +29,14 @@ export const GROUPS = [
 // The theme's own fonts (measured, woff inside) and one Google family's latin subsets, for the dialog's «+ N MB».
 const THEME_FONTS_KB = { black: 557, white: 557, 'black-contrast': 557, 'white-contrast': 557, league: 166, beige: 166, moon: 166, solarized: 166, sky: 763, night: 714, simple: 161, blood: 300 };
 export const fontsKB = (theme, families = 0) => (THEME_FONTS_KB[theme] ?? 0) + families * 45;
+// The Noto families for letters other fonts lack (measured: 16–260 KB for one of an alphabet or an Indian script; a
+// Chinese, Japanese or Korean one, about 150 KB and 3 more for each different character, up to its whole size).
+export function notoKB(html) {
+  const names = [...html.matchAll(/family=(Noto\+[A-Za-z+]+)[^"]*" data-rv-script>/g)].map(m => m[1]);
+  const cjk = names.filter(n => /\+(KR|JP|SC|TC)$/.test(n)).length;
+  const chars = cjk ? [...usedCodePoints(html)].filter(c => (c >= 0x3040 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7ff)).length : 0;
+  return (names.length - cjk) * 120 + (cjk ? 150 * cjk + Math.min(3 * chars, 4000) : 0);
+}
 // → the groups this page needs (with their files), for the dialog and for the export.
 export function usedGroups(html) {
   return GROUPS.filter(g => !g.always && g.when(html)).map(g => ({ ...g, files: typeof g.files === 'function' ? g.files(html) : g.files }));
@@ -71,12 +80,24 @@ function inRange(range, used) {
   return false;
 }
 const LATIN = /U\+0000-00FF/;
-// A Google Fonts stylesheet with its font files inside (only the subsets whose letters the page uses).
-async function googleCss(url, used) {
-  const css = await fetchText(url), blocks = css.match(/@font-face\s*{[^}]*}/g) || [], out = [];
+// The same file for several weights (a variable font: Noto) written once, with the range of weights.
+function mergeWeights(blocks) {
+  const byFile = new Map();
   for (const b of blocks) {
+    const key = b.replace(/font-weight:\s*[^;]+;/, ''), w = +(/font-weight:\s*(\d+)/.exec(b)?.[1] || 400), m = byFile.get(key);
+    if (m) m.weights.push(w); else byFile.set(key, { b, weights: [w] });
+  }
+  return [...byFile.values()].map(({ b, weights }) => (weights.length > 1 ? b.replace(/font-weight:\s*[^;]+;/, `font-weight: ${Math.min(...weights)} ${Math.max(...weights)};`) : b));
+}
+// A Google Fonts stylesheet with its font files inside (only the subsets whose letters the page uses).
+// `fallback`: a Noto family put there for letters other fonts lack (scriptfonts.js) — only the pieces with those
+// letters, not its Latin ones.
+async function googleCss(url, used, fallback = false) {
+  const css = await fetchText(url), blocks = css.match(/@font-face\s*{[^}]*}/g) || [], out = [];
+  const wanted = fallback ? new Set([...used].filter(c => hasScriptLetters(String.fromCodePoint(c)))) : used;
+  for (const b of mergeWeights(blocks)) {
     const range = /unicode-range:\s*([^;]+)/.exec(b)?.[1];
-    if (range && !LATIN.test(range) && !inRange(range, used)) continue;
+    if (range && (fallback || !LATIN.test(range)) && !inRange(range, wanted)) continue;
     const src = /url\((https:[^)]+)\)/.exec(b); if (!src) continue;
     const mime = /format\(['"]?(\w+)/.exec(b)?.[1], type = { woff2: 'font/woff2', woff: 'font/woff', truetype: 'font/ttf' }[mime] || 'font/woff2';
     out.push(b.replace(src[0], `url(${await dataURI(src[1], type)})`));
@@ -140,9 +161,9 @@ export async function inlineLibs(html, { say, used = usedCodePoints(html) } = {}
   const libs = [], missing = [], blocks = [];
   let fonts = true;
   // The fonts of the web (Google's) and of the theme (@import inside reveal's CSS is dealt with in offlineHTML).
-  const gl = [...html.matchAll(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/[^"]+)">/g)];
+  const gl = [...html.matchAll(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/[^"]+)"( data-rv-script)?>/g)];
   for (const m of gl) {
-    try { const css = await googleCss(m[1].replace(/&amp;/g, '&'), used); html = html.replace(m[0], () => `<style>${css}</style>`); }
+    try { const css = await googleCss(m[1].replace(/&amp;/g, '&'), used, !!m[2]); html = html.replace(m[0], () => `<style>${css}</style>`); }
     catch { fonts = false; }
   }
   for (const g of usedGroups(html)) {

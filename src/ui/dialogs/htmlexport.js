@@ -5,7 +5,7 @@ import { t } from '../../i18n/index.js';
 import { state } from '../../core/store.js';
 import { esc } from '../../core/text.js';
 import { buildHTML, exportHTML } from '../../io/formats/html.js';
-import { usedGroups, needsNetwork, fontsKB } from '../../io/formats/offline-libs.js';
+import { usedGroups, needsNetwork, fontsKB, notoKB } from '../../io/formats/offline-libs.js';
 import { toast } from '../shell/toast.js';
 import { alertDialog } from './dialog.js';
 
@@ -16,7 +16,7 @@ const remember = on => { try { localStorage.setItem(KEY, on ? '1' : '0'); } catc
 // What this presentation would carry and what it will still need a connection for (from the page itself).
 export function htmlExportPlan(deck = state.deck) {
   let html = ''; try { html = buildHTML(deck); } catch {}
-  const groups = usedGroups(html), fam = (html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\//g) || []).length, f = fontsKB(deck.theme, fam);
+  const groups = usedGroups(html), fam = (html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+">/g) || []).length, f = fontsKB(deck.theme, fam) + notoKB(html);
   return { groups, mb: (groups.reduce((n, g) => n + g.sizeKB, 0) + f) / 1024, network: needsNetwork(html), fonts: f > 0 };
 }
 const NET = {

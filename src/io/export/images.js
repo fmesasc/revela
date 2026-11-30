@@ -6,6 +6,8 @@ import { KATEX, HTML2CANVAS, JSZIP, loadScript } from '../../core/vendor.js';
 import { alertUser } from '../../core/notify.js';
 import { tableCSS, levelCSS } from '../../render/svg.js';
 import { deckFg, deckBodyFont } from '../../features/design/palettes.js';
+import { webFamilies } from '../../features/design/fonts.js';
+import { prepareScriptFonts, deckScripts, deckLang } from '../../features/design/scriptfonts.js';
 import { tallyVotes, pollResultsHTML, savedVotes, pollLabels } from '../../features/live/poll.js';
 import { t } from '../../i18n/index.js';
 import { blockHTML, slideInnerHTML, magnifyInsetHTML } from '../formats/html.js';
@@ -31,6 +33,8 @@ export async function hydrateStatic(root, deck) {
     }
     await document.fonts?.ready;
   }
+  // Letters the presentation's fonts don't have: their Noto font, loaded before the picture is taken.
+  await prepareScriptFonts(root, deck ? { web: webFamilies(deck), serif: deckScripts(deck).serif, lang: deckLang(deck) } : {});
   // 3D models can't be rasterised: their picture instead, in the model's own box.
   const posters = [...root.querySelectorAll('model-viewer[data-poster]')].map(mv => {
     const k = parseFloat(mv.getAttribute('data-bleed')) || 1, d = document.createElement('div'), img = new Image();

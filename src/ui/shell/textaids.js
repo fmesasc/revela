@@ -8,6 +8,7 @@
 import { state, commit, amend, currentSlide, selectedBlock, selectedBlocks, subscribe } from '../../core/store.js';
 import { lineBeforeCaret, undoAutoList } from '../../features/document/autocorrect.js';
 import { styleKind } from '../../features/document/master.js';
+import { hasScriptLetters, watchTypedScripts } from '../../features/design/scriptfonts.js';
 import { shrinkToFit } from '../canvas/content.js';
 import { overflowFits } from '../canvas/fittext.js';
 import { ACTIONS } from '../ribbon/actions.js';
@@ -62,6 +63,19 @@ export function toggleShrink(id) {
   const rich = document.querySelector(`#stage .block[data-id="${id}"] .rich`);
   if (rich && shrinkToFit(b, rich)) amend();
 }
+// When a fallback font arrives (Korean, Thai…: scriptfonts.js) the letters may be wider than what stood in for
+// them: the slide's «Reducir si no cabe» boxes with those letters are fitted again (no undo step of its own).
+export function refitForFonts(faces) {
+  if (state.ui.lock || state.deck.final || ![...faces].some(f => /Noto (Sans|Serif|Naskh) /.test(f.family))) return false;
+  let changed = false;
+  for (const b of currentSlide()?.blocks || []) {
+    if (b.type !== 'text' || !b.shrink || !hasScriptLetters(b.html)) continue;
+    const rich = document.querySelector(`#stage .block[data-id="${b.id}"] .rich`);
+    if (rich && shrinkToFit(b, rich)) changed = true;
+  }
+  if (changed) amend();
+  return changed;
+}
 // Every text placeholder of the presentation (titles, subtitles, body text): on, and made smaller now where the
 // text doesn't fit. One undo step. → how many boxes.
 export async function shrinkAllPlaceholders() {
@@ -111,6 +125,8 @@ export function refreshOverflowHint() {
 }
 
 export function initTextAids() {
+  watchTypedScripts(document);
+  document.fonts?.addEventListener('loadingdone', e => refitForFonts(e.fontfaces));
   document.addEventListener('input', e => {
     const rich = e.target.closest?.('.rich'); if (!rich || rich !== editingRich()) return;
     if (menu) closeSlash();                                                    // (typing on: the «/» stays as written)
