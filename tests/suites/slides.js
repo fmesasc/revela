@@ -148,6 +148,16 @@ export default async function ({ R, D, frame, test, sleep, waitFor, assert, eq, 
     await click(1); await click(3, { shiftKey: true });
     eq(D.querySelector('[data-action="slide-delete"]').title.includes('3 diapositivas seleccionadas'), true, 'la cinta avisa de que se aplica a la selección');
     assert(!/seleccionadas/.test(D.querySelector('[data-action="trans-apply-all"]').title), '«Aplicar a todas» sigue igual');
+    const bgTip = D.querySelector('[data-page="design"] [data-bg]').closest('label.color');
+    assert(bgTip.classList.contains('for-sel') && /seleccionadas/.test(bgTip.title), 'el color de fondo lo dice también');
+    {  // Chrome before 105 (old Android) throws on :has() in a selector: the ribbon is redrawn without it.
+      const qsa = D.querySelectorAll;
+      D.querySelectorAll = function (sel) { if (sel.includes(':has(')) throw new SyntaxError(`'${sel}' is not a valid selector`); return qsa.call(this, sel); };
+      try {
+        await click(1); await sleep(10); assert(!bgTip.classList.contains('for-sel'), 'sin :has(): una sola, sin aviso');
+        await click(3, { shiftKey: true }); await sleep(10); assert(bgTip.classList.contains('for-sel'), 'sin :has(): se dibuja y vuelve el aviso');
+      } finally { delete D.querySelectorAll; }
+    }
     D.querySelector('[data-layout-open]').click(); await sleep(10);
     D.querySelector('.popover [data-layout="titleContent"]').click(); await sleep(10);
     const lays = () => R.state.deck.slides.slice(1).map(s => s.layoutId).join(), l0 = R.state.deck.slides[0].layoutId;

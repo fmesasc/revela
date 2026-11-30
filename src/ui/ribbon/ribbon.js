@@ -362,16 +362,18 @@ export function markOverflow(page) {
 // Slide-level controls: with several slides selected in the panel they act on
 // all of them, and their tooltips say so ("Aplicar a todas" stays as it is).
 const SLIDE_LEVEL = ['[data-action="slide-duplicate"]', '[data-action="slide-delete"]', '[data-action="slide-vertical"]', '[data-layout-open]',
-  '[data-page="design"] label.color:has([data-bg])', '[data-action="bg-gradient"]', '[data-page="design"] [data-action="bg-image"]', '[data-page="design"] [data-action="bg-advanced"]',
+  '[data-action="bg-gradient"]', '[data-page="design"] [data-action="bg-image"]', '[data-page="design"] [data-action="bg-advanced"]',
   '[data-slide-transition]', '[data-slide-trans-dir]', '[data-slide-trans-out]', '[data-slide-speed]', '[data-autoslide]',
   '[data-action="toggle-autoanimate"]', '[data-morphby]'].join(',');
-// (Only when the number of selected slides or the language changes: walking these controls — :has() among them —
-// at every redraw was a third of the ribbon's time on a big deck.)
+// (Only when the number of selected slides or the language changes: walking these controls at every redraw was a
+// third of the ribbon's time on a big deck. No :has() in selectors read from code: Chrome before 105 — old Android —
+// throws on it, and the whole redraw stopped there; the background colour's label is reached from its input.)
 let tipsKey = '';
 function syncSelectionTips() {
   const n = slideSelCount(), key = n > 1 ? n + currentLang() : '1' + currentLang(); if (key === tipsKey) return; tipsKey = key;
   const more = n > 1 ? t('Se aplica a las {n} diapositivas seleccionadas').replace('{n}', n) : '';
-  document.querySelectorAll(SLIDE_LEVEL).forEach(el => {
+  const bgLabels = [...document.querySelectorAll('[data-page="design"] [data-bg]')].map(i => i.closest('label.color')).filter(Boolean);
+  new Set([...document.querySelectorAll(SLIDE_LEVEL), ...bgLabels]).forEach(el => {
     if (el.dataset.selTip === undefined) el.dataset.selTip = el.dataset.i18nt ?? el.getAttribute('title') ?? '';
     const base = el.dataset.selTip ? t(el.dataset.selTip) : '', tip = [base, more].filter(Boolean).join(' · ');
     if (tip) el.title = tip; else el.removeAttribute('title');
