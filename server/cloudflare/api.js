@@ -24,6 +24,9 @@
 //   POST /api/sessions         { id } | { others: true } → { ended }   (closing one, or all but this one)
 //   GET  /api/me               → { email, plan, credits, features, billing, billingTest, terms (accepted the current ones?), docs ({ n, limit, readOnly, maxMb, proMaxMb }: how many, the plan's limit, those read-only, the most one may take — this plan's and Pro's — in MB),
 //                              trialDays (Pro's free trial on offer to this account; 0: none), trial? ({ until }: in a trial now) }
+//   POST /api/saved/seen       { where: onedrive | dropbox }   (a presentation saved there: only that, and the day of the first time)
+//   POST /api/milestone        { k: made | presented | exported }   (the first time; accounts created since they are noted)
+//                              (/api/me says what is noted already: marks, saved — null: nothing is to be said)
 //   POST /api/terms            { version, lang? }       (accepting the current terms, once; accounts from before)
 //   POST /api/mail/test                                 (a test email to my own address, once an hour)
 //   GET|POST /api/mail/prefs   { off: [kinds] }         (the optional notices I stopped)
@@ -254,6 +257,7 @@ async function noticeList(env) {
   const r = await call(env.BUDGET.get(env.BUDGET.idFromName('global')), 'notices-get').catch(() => null);
   noticeCache = { at: Date.now(), list: r?.notices || [] }; return noticeCache.list;
 }
+export const MILESTONES = ['made', 'presented', 'exported'], SAVED_ELSEWHERE = ['onedrive', 'dropbox'];
 export const FEATURES ={ free: ['ai', 'cloud-save'], pro: ['ai', 'cloud-save', 'share-people', 'analytics', 'video-calls', 'premium-templates'] };
 
 // ---- One account ------------------------------------------------------------------------
@@ -271,7 +275,7 @@ export class Account {
     if (!this.env.DIRECTORY) return;
     const prof = await this.get('profile', null); if (!prof?.sub) return;
     const own = await this.plan(), rec = { sub: prof.sub, email: prof.email, name: prof.name || null, plan: own, until: own === 'pro' ? await this.proUntil() : 0, credits: await this.get('credits', 0),
-      created: prof.created || null, lang: prof.lang || null, news: !!(await this.get('newsOn', null)) && !(await this.get('newsHold', null)), newsAt: (await this.get('newsOn', null))?.at || null, lastSeen: await this.get('lastSeen', null), lastSeenAt: await this.get('lastSeenAt', null), team: await this.get('team', null), blocked: !!(await this.get('blocked', null)), bytes: (await this.storage()).used, docs: (await this.get('docs', [])).length,
+      created: prof.created || null, ...(await this.usage()), lang: prof.lang || null, news: !!(await this.get('newsOn', null)) && !(await this.get('newsHold', null)), newsAt: (await this.get('newsOn', null))?.at || null, lastSeen: await this.get('lastSeen', null), lastSeenAt: await this.get('lastSeenAt', null), team: await this.get('team', null), blocked: !!(await this.get('blocked', null)), bytes: (await this.storage()).used, docs: (await this.get('docs', [])).length,
       // (Test mode, apart: the flag, a Pro only from test mode, and the test credits — kept out of the real counts.)
       billingTest: !!(await this.get('billingTest', null)), test: own === 'pro' && !!(await this.get('plan', null))?.test && !((await this.get('proGift', null))?.until > Date.now()),
       testCredits: (await this.lots()).filter(l => l.test && l.exp > Date.now()).reduce((t, l) => t + l.n, 0) };
@@ -296,7 +300,30 @@ export class Account {
     if (out.fin.length) await record(this.env, out.fin);
     if (out.sched.length) await scheduleAll(this.env, out.sched).catch(e => console.log('schedule', e?.message));
     if (out.dir && (await directoryUpsert(this.env, out.dir))) await this.put({ dirRec: { rec: out.dir, at: Date.now() } });
-    if (out.access) await directoryAccess(this.env, out.access);
+    if (out.access) await this.tellAccess(out.access);
+  }
+  // (Not noted — the directory failed, e.g. the plan's daily quota —: the next request, a minute later or more, says it
+  // again, so the day isn't lost from the daily activity.)
+  async tellAccess(x) { if (!(await directoryAccess(this.env, x)) && this.env.DIRECTORY) await this.put({ accessLost: true }); }
+  // ---- How the service is used (the administration's retention table): a date per thing, never any content ----
+  // Where this account has ever saved a presentation (the day of the first time): Revela's cloud, Google Drive,
+  // OneDrive, Dropbox. From before this was noted: from the cloud documents and Drive files the account still lists
+  // (driveMonth: it saved in Drive some time, even if those files are gone).
+  async savedMarks() {
+    const was = await this.get('saved', {}), s = { ...was }, docs = await this.get('docs', []);
+    if (!s.cloud && docs.length) s.cloud = dayOf(Math.min(...docs.map(d => d.created || d.updated || Date.now())));
+    if (!s.drive) {
+      const first = Object.values(await this.get('drive', {})).map(f => f.first || f.at).filter(Boolean), month = await this.get('driveMonth', null);
+      if (first.length) s.drive = dayOf(Math.min(...first)); else if (month) s.drive = month + '-01';
+    }
+    if (Object.keys(s).length !== Object.keys(was).length) await this.put({ saved: s });
+    return s;
+  }
+  // What the directory gets of it: marks (the milestones: made, presented, exported) only for accounts created since
+  // they are noted (marksFrom) — null: «no data», not «never» —; both null when the person objected (marksOff).
+  async usage() {
+    if (await this.get('marksOff', null)) return { saved: null, marks: null };
+    return { saved: await this.savedMarks(), marks: (await this.get('marksFrom', null)) ? await this.get('marks', {}) : null };
   }
   // Credits come in lots, each with its expiry ({ n, exp }); they are spent from the one that
   // expires first. What a request really cost beyond the balance is a debt, paid by the next
@@ -421,13 +448,15 @@ export class Account {
   // the person signs in and, using it, after 20 minutes without — so a day of work is a few lines, not one per
   // request. The directory gets it after the answer (flush), where the list of everyone's latest accesses is kept.
   async touch(how, place = {}) {
-    const now = Date.now(), last = await this.get('lastSeenAt', 0);
-    if (how !== 'login' && now - last < 20 * 60e3) return;
+    const now = Date.now(), last = await this.get('lastSeenAt', 0), lost = await this.get('accessLost', false);
+    // (A new day is always said, however recent the last one: the daily activity is by day.)
+    if (how !== 'login' && now - last < 20 * 60e3 && dayOf(now) === dayOf(last) && !(lost && now - last >= 60e3)) return;
+    if (lost) await this.put({ accessLost: false });
     const at = { at: now, how, ...(place.device && { device: place.device }) };
     await this.put({ lastSeenAt: now, access: [at, ...(await this.get('access', []))].slice(0, 30) });
     const prof = await this.get('profile', null); if (!prof?.sub) return;
     const x = { sub: prof.sub, email: prof.email, ...at, ...(place.geo && { geo: place.geo }) };
-    if (this.out) this.out.access = x; else await directoryAccess(this.env, x);
+    if (this.out) this.out.access = x; else await this.tellAccess(x);
   }
   async idleFrom(day) {
     const sub = (await this.get('profile', {})).sub; if (!sub) return;
@@ -485,7 +514,7 @@ export class Account {
         let fresh = false;
         const prof = await this.get('profile', null), terms = a.terms === s.termsVersion ? { version: s.termsVersion, at: Date.now() } : null;
         if (!prof && !terms) return this.json({ error: 'terms', version: s.termsVersion });   // (a new account accepts the terms first)
-        if (!prof) { await this.put({ profile: { sub: a.sub, email: a.email, ...(a.name && { name: a.name }), ...(a.lang && { lang: a.lang }), created: Date.now(), terms } }); this.fin({ kind: 'signup', sub: a.sub }); if (s.trial > 0) await this.entry(s.trial, 'trial', null, s.trialDays); fresh = true; }
+        if (!prof) { await this.put({ marksFrom: Date.now(), profile: { sub: a.sub, email: a.email, ...(a.name && { name: a.name }), ...(a.lang && { lang: a.lang }), created: Date.now(), terms } }); this.fin({ kind: 'signup', sub: a.sub }); if (s.trial > 0) await this.entry(s.trial, 'trial', null, s.trialDays); fresh = true; }
         else {
           const next = { ...prof, email: a.email, ...(a.name && { name: a.name }), ...(a.lang && { lang: a.lang }), ...(terms && prof.terms?.version !== s.termsVersion && { terms }) };
           if (JSON.stringify(next) !== JSON.stringify(prof)) await this.put({ profile: next });
@@ -523,7 +552,7 @@ export class Account {
       }
       case 'check': {                                      // { secret, device?, where? } → ok?
         const sessions = await this.get('sessions', {}), h = await sha256(a.secret || ''), v = sessions[h], ok = !!v && v.expires > Date.now();
-        if (ok) { await this.seen(); if (v.kind !== 'impersonation') await this.touch('use', sessionPlace(a, v)); }
+        if (ok && v.kind !== 'impersonation') { await this.seen(); await this.touch('use', sessionPlace(a, v)); }   // (an admin looking isn't the person using it)
         // A session in use doesn't end: with less than two thirds of its time left, it gets its full time again
         // (30 days on the web, 90 in the desktop app, from now). Only an unused one runs out.
         // Its last use (and where from) is noted at most once an hour, to spare the storage.
@@ -564,10 +593,31 @@ export class Account {
         const plan = own === 'pro' || byTeam ? 'pro' : 'free';
         await this.expire(); await this.monthly(plan === 'pro', s);
         const ds = await this.docState(plan === 'pro'); await this.dirSync();
+        const use = await this.usage();                    // (what has been noted already: the app only says what's missing)
         return this.json({ email: prof.email, name: prof.name || null, plan, until: own === 'pro' ? await this.proUntil() : null, ...((await this.get('blocked', null)) && { blocked: true }), credits: await this.get('credits', 0), expiring: await this.soon(), features: FEATURES[plan] || FEATURES.free,
           terms: prof.terms?.version === s.termsVersion, docs: { n: ds.docs.length, limit: ds.limit, readOnly: ds.locked.length, maxMb: maxMbOf(this.env, plan === 'pro'), proMaxMb: maxMbOf(this.env, true) }, ...((await this.get('newsOn', null)) && { news: true }), ...((await this.get('billingTest', null)) && { billingTest: true }),
           ...(p?.trial && p.until > Date.now() && own === 'pro' && !((await this.get('proGift', null))?.until > Date.now()) && { trial: { until: p.until } }),
+          marks: use.marks && Object.keys(use.marks), saved: use.saved && Object.keys(use.saved),
           ...(team?.member && { team: { name: team.name, role: team.role, active: team.active } }) });
+      }
+      case 'mark': {                                       // { k } — a milestone, the first time only
+        if (!(await this.get('profile', null)) || !(await this.get('marksFrom', null)) || (await this.get('marksOff', null))) return this.json({ ok: true, noted: false });
+        const marks = await this.get('marks', {}); if (marks[a.k]) return this.json({ ok: true, noted: false });
+        await this.put({ marks: { ...marks, [a.k]: dayOf(Date.now()) } }); await this.dirSync();
+        return this.json({ ok: true, noted: true });
+      }
+      case 'saved': {                                      // { where: onedrive | dropbox } — saved there, the first time only
+        if (!(await this.get('profile', null)) || (await this.get('marksOff', null))) return this.json({ ok: true, noted: false });
+        const saved = await this.savedMarks(); if (saved[a.where]) return this.json({ ok: true, noted: false });
+        await this.put({ saved: { ...saved, [a.where]: dayOf(Date.now()) } }); await this.dirSync();
+        return this.json({ ok: true, noted: true });
+      }
+      case 'admin-marks-off': {                            // { off } — the person objects: what was noted is erased, nothing more is
+        if (!(await this.get('profile', null))) return this.json({ error: 'no account' });
+        const before = !!(await this.get('marksOff', null));
+        if (a.off) { await this.put({ marksOff: { at: Date.now() } }); await this.ctx.storage.delete(['marks', 'saved']); }
+        else await this.ctx.storage.delete(['marksOff']);
+        await this.dirSync(true); return this.json({ before: { off: before }, after: { off: !!a.off } });
       }
       case 'terms': {                                      // { version, lang? }: the current terms, accepted
         const prof = await this.get('profile', null); if (!prof || a.version !== s.termsVersion) return this.json({ error: 'terms', version: s.termsVersion }, 400);
@@ -686,6 +736,7 @@ export class Account {
         const keep = Object.entries(drive).sort((x, y) => y[1].at - x[1].at).slice(0, 300);
         const fresh = !a.gone && (await this.get('driveMonth', null)) !== month;
         await this.put({ drive: Object.fromEntries(keep), ...(fresh && { driveMonth: month }) });
+        if (!a.gone && !(await this.get('marksOff', null)) && !(await this.get('saved', {})).drive) { await this.savedMarks(); await this.dirSync(); }
         return this.json({ fresh, month });
       }
       case 'drive-list': return this.json({ files: Object.entries(await this.get('drive', {})).map(([id, f]) => ({ id, ...f })).sort((x, y) => y.at - x.at) });
@@ -731,7 +782,8 @@ export class Account {
       // Cloud documents: the owner's list (with the plan's limit), and "shared with me" (in the 'e:' + email objects).
       // Everything this account holds (to hand over), and wiping it (the account is closed).
       case 'export': return this.json({ profile: await this.get('profile', {}), plan: await this.get('plan', null), credits: await this.get('credits', 0), lastSeen: await this.get('lastSeen', null), mailOff: await this.get('mailOff', []),
-        ledger: await this.get('ledger', []), docs: await this.get('docs', []), folders: await this.get('folders', []), sessions: Object.values(await this.get('sessions', {})).map(v => ({ created: v.created, last: v.last || v.created, expires: v.expires, kind: v.kind, device: v.device || '', where: v.where || '' })) });
+        ledger: await this.get('ledger', []), docs: await this.get('docs', []),
+        usage: { ...(await this.usage()), notedSince: (await this.get('marksFrom', null)) || null, objected: (await this.get('marksOff', null))?.at || null }, drive: Object.values(await this.get('drive', {})), accesses: await this.get('access', []), folders: await this.get('folders', []), sessions: Object.values(await this.get('sessions', {})).map(v => ({ created: v.created, last: v.last || v.created, expires: v.expires, kind: v.kind, device: v.device || '', where: v.where || '' })) });
       case 'wipe': {
         const prof = await this.get('profile', {}), out = { docs: (await this.get('docs', [])).map(d => d.id), customer: await this.get('customer', null), customerTest: await this.get('customerTest', null), email: prof.email || null, lang: prof.lang || null };
         await this.before;                                 // (what earlier requests still had to send — the directory too — first)
@@ -752,7 +804,7 @@ export class Account {
         const sto = await this.storage(); if (sto.used + (+a.bytes || 0) > sto.quota) return this.json({ ok: false, storage: sto });
         const folder = folders.some(f => f.id === a.folder) ? a.folder : null, now = Date.now();
         docs.unshift({ id: a.id, name: a.name, updated: now, created: now, folder, slides: +a.slides || 0, text: String(a.text || '').slice(0, 400), bytes: +a.bytes || 0 });
-        await this.put({ docs }); await this.dirSync(); return this.json({ ok: true, folder });
+        await this.put({ docs }); await this.dirSync();   // (and «saved in the cloud», with it: usage()) return this.json({ ok: true, folder });
       }
       case 'docs-touch': {
         const docs = await this.get('docs', []), d = docs.find(x => x.id === a.id); if (!d) return this.json({ ok: false });
@@ -822,7 +874,7 @@ export class Account {
         const docs = await this.get('docs', []), d = docs.find(x => x.id === a.id); if (!d || !Number.isFinite(+a.bytes)) return this.json({ ok: false });
         d.bytes = +a.bytes; await this.put({ docs }); return this.json({ ok: true });
       }
-      case 'docs-remove': await this.put({ docs: (await this.get('docs', [])).filter(x => x.id !== a.id) }); await this.dirSync(); return this.json({ ok: true });
+      case 'docs-remove': if (!(await this.get('marksOff', null))) await this.savedMarks(); await this.put({ docs: (await this.get('docs', [])).filter(x => x.id !== a.id) }); await this.dirSync(); return this.json({ ok: true });
       case 'inbox-list': return this.json({ docs: (await this.get('inbox', [])).filter(x => !x.away) });
       case 'inbox-add': {
         const all = await this.get('inbox', []), was = all.find(x => x.id === a.id), inbox = all.filter(x => x !== was);
@@ -841,7 +893,7 @@ export class Account {
         const prof = await this.get('profile', null); if (!prof) return this.json({});
         await this.expire();
         const sessions = Object.values(await this.get('sessions', {})).filter(v => v.expires > Date.now());
-        return this.json({ profile: prof, plan: await this.plan(), until: await this.proUntil(), stored: await this.get('plan', null), proGift: await this.get('proGift', null),
+        return this.json({ profile: prof, marksOff: !!(await this.get('marksOff', null)), plan: await this.plan(), until: await this.proUntil(), stored: await this.get('plan', null), proGift: await this.get('proGift', null),
           credits: await this.get('credits', 0), debt: await this.get('debt', 0), lots: await this.lots(), ledger: (await this.get('ledger', [])).slice(-50).reverse(),
           sessions: { n: sessions.length, kinds: sessions.map(v => v.kind), list: sessionList(await this.get('sessions', {}), '', true) }, storage: await this.storage(), storageQuota: await this.get('storageQuota', null), docs: (await this.get('docs', [])).length, team: await this.get('team', null),
           blocked: await this.get('blocked', null), lastSeen: await this.get('lastSeen', null), lastSeenAt: await this.get('lastSeenAt', null), access: await this.get('access', []), newsOn: await this.get('newsOn', null), newsHold: await this.get('newsHold', null), mailOff: await this.get('mailOff', []), customer: !!(await this.get('customer', null)), refunded: await this.get('refunded', []),
@@ -1121,6 +1173,9 @@ export async function handleApi(req, env, url) {
       : { ...(webOrigin && { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' }), ...(desktopOrigin && { 'Access-Control-Allow-Origin': origin }) }),
     'Access-Control-Allow-Methods': open ? 'GET, POST, PUT, DELETE, OPTIONS' : 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': open ? 'Content-Type, Authorization, Mcp-Protocol-Version, Mcp-Session-Id' : 'Content-Type, Authorization' };
   const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json', ...extra } });
+  // (A session renewed by this request: its cookie lasts as long again, whichever request it was — the app asks several
+  // things at once when it opens, and only the first to arrive renews it.)
+  const renewing = me => { if (me?.renewed && me.via === 'cookie') cors['Set-Cookie'] = `${COOKIE}=${me.raw}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${me.renewed * 86400}`; return me; };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const path = url.pathname.replace(/^\/api/, '');
   // LTI (learning platforms): their own forms and signed tokens, no session here (lti.js).
@@ -1243,7 +1298,7 @@ export async function handleApi(req, env, url) {
     const who = (await sha256((req.headers.get('CF-Connecting-IP') || '') + '|' + (req.headers.get('User-Agent') || ''))).slice(0, 22);
     // (If the person is signed in: its account id goes with the error, so that it can be written to — errors.js. Not an
     // API key, nor an administrator looking as that person: the error would not be theirs.)
-    const mine = await sessionOf(req, env).catch(() => null), sub = mine && mine.via !== 'key' && !mine.impersonation ? mine.sub : '';
+    const mine = renewing(await sessionOf(req, env).catch(() => null)), sub = mine && mine.via !== 'key' && !mine.impersonation ? mine.sub : '';
     await visitsCall(env, 'err-hit', { who, sub, report: body });
     return json({ ok: true });
   }
@@ -1310,7 +1365,7 @@ export async function handleApi(req, env, url) {
     return json(await res.json(), res.status);
   }
 
-  let me = await sessionOf(req, env);
+  let me = renewing(await sessionOf(req, env));
   if (me && !(await testerOK(env, me.email))) me = null;   // (taken off the test list: as if signed out)
   // The public API and the MCP server: a key (or the desktop app's bearer), never the cookie; and a key opens nothing else.
   if (open) {
@@ -1391,6 +1446,16 @@ export async function handleApi(req, env, url) {
     if (!body.gone && env.BUDGET) await call(env.BUDGET.get(env.BUDGET.idFromName('global')), 'drive-count', { month: r.month, fresh: r.fresh }).catch(() => {});
     return json({ ok: true });
   }
+  // How the service is used (privacy.html #uso): that a presentation was saved in OneDrive or Dropbox (the file goes
+  // from the browser straight there), and the milestones of an account — it made something, presented, exported or
+  // downloaded —: only the fact and the day of the first time; the app says each one once.
+  if ((path === '/saved/seen' || path === '/milestone') && req.method === 'POST') {
+    const saved = path === '/saved/seen', v = saved ? body.where : body.k;
+    if (!(saved ? SAVED_ELSEWHERE : MILESTONES).includes(v)) return json({ error: 'bad request' }, 400);
+    if (!(await takeQuota(env, 'use:u:' + me.sub, { per: 20, scope: 'usage' }))) return json({ error: 'daily limit' }, 429);
+    await call(A, saved ? 'saved' : 'mark', saved ? { where: v } : { k: v });
+    return json({ ok: true });
+  }
   if (path === '/tours' && req.method === 'GET') {
     const cfg = await toursConfig(env), r = await call(A, 'tours-get');
     const left = !toursActive(cfg) ? 0 : !cfg.monthlyPeople || r.claimed === monthOf() ? Infinity
@@ -1434,9 +1499,7 @@ export async function handleApi(req, env, url) {
       const cu = await call(A, 'customer'), portal = billing && !!(mode === 'test' ? cu.customerTest : cu.customer);
       // (Pro's free trial on offer: for the Pro buttons — «Prueba Pro 7 días gratis».)
       const trialDays = billing && r.plan !== 'pro' ? await trialOffer(env, A, mode) : 0;
-      // (A renewed session: its cookie lasts as long again — the app asks /me when it opens.)
-      const renew = me.renewed && me.via === 'cookie' ? { 'Set-Cookie': `${COOKIE}=${me.raw}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${me.renewed * 86400}` } : {};
-      return json({ ...r, billing, billingTest: mode === 'test', portal, trialDays, photos: photoProviders(env), model3d: (configured3d(env) || configured3dAny(env)) && !!env.MODELJOBS, ...(me.impersonation && { impersonation: { by: me.impersonation.by, until: me.impersonation.until } }) }, 200, renew);
+      return json({ ...r, billing, billingTest: mode === 'test', portal, trialDays, photos: photoProviders(env), model3d: (configured3d(env) || configured3dAny(env)) && !!env.MODELJOBS, ...(me.impersonation && { impersonation: { by: me.impersonation.by, until: me.impersonation.until } }) });
     }
     case '/mail/test': {                                  // «Send me a test email» (only to the account's own address)
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
@@ -1510,7 +1573,7 @@ async function accountExport(env, me, A, json) {
   for (const d of data.docs) { const r = await env.DOCS?.get(env.DOCS.idFromName('doc:' + d.id)).fetch('https://doc/get', { method: 'POST', body: JSON.stringify({ who: { sub: me.sub } }) });
     if (r?.ok) { const x = await r.json(); docs.push({ id: d.id, name: x.name, updated: x.updated, sharing: x.sharing, deck: x.deck }); } }
   const errors = env.VISITS ? (await visitsCall(env, 'err-mine', { sub: me.sub }).catch(() => ({}))).errors || [] : [];   // (the app's errors tied to the account)
-  return json({ exported: new Date().toISOString(), account: { ...data.profile, plan: data.plan, credits: data.credits }, ledger: data.ledger, sessions: data.sessions, documents: docs, sharedWithMe: inbox, errors },
+  return json({ exported: new Date().toISOString(), account: { ...data.profile, plan: data.plan, credits: data.credits }, ledger: data.ledger, sessions: data.sessions, documents: docs, sharedWithMe: inbox, errors, usage: data.usage, driveFiles: data.drive, accesses: data.accesses },
     200, { 'Content-Disposition': 'attachment; filename="revela-mis-datos.json"' });
 }
 // Delete the account: its documents (and who they were shared with), its list of

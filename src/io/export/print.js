@@ -9,6 +9,7 @@ import { deckFg, deckBodyFont } from '../../features/design/palettes.js';
 import { t } from '../../i18n/index.js';
 import { blocksOf, blockHTML, esc } from '../formats/html.js';
 import { watermarkHTML } from '../../features/document/watermark.js';
+import { milestone } from '../../core/milestones.js';
 
 // A print‑oriented document: one slide per page, sized to the deck. The user
 // prints it and chooses "Save as PDF" (works in every browser, no plugins).
@@ -103,6 +104,7 @@ function printDocument(html) {
 // The user hears at once what is happening (and, if the pop-up was blocked, what was done instead).
 function printWithNotice(html, notify) {
   const how = printDocument(html);
+  if (how) milestone('exported');
   if (how === 'window') notify?.(t('Se abre la ventana de impresión: elige «Guardar como PDF» como destino.'));
   else if (how === 'frame') notify?.(t('El navegador ha bloqueado la ventana emergente: se imprime desde aquí. Elige «Guardar como PDF» como destino.'));
   else alertUser(t('Permite las ventanas emergentes para exportar a PDF.'));

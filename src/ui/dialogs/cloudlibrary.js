@@ -15,6 +15,7 @@ import { nowInCloud } from '../shell/where.js';
 import { download, slug } from '../../io/files.js';
 import { projectBlob } from '../../io/formats/project.js';
 import { t, currentLang } from '../../i18n/index.js';
+import { milestone } from '../../core/milestones.js';
 import { alertDialog, confirmDialog, promptDialog } from './dialog.js';
 import { errorText, signedIn, openCloudShare, fitsCloudOrOffer } from './cloud.js';
 
@@ -397,6 +398,7 @@ async function download2(d, kind) {
     const deck = cd.cloudDoc()?.id === d.id ? state.deck : await cd.fetchDeck(d.id);
     if (kind === 'pptx') { const { buildPptxBlob } = await import('../../io/formats/pptx-export.js'); download(await buildPptxBlob(deck), slug(deck.name) + '.pptx'); }
     else download(projectBlob(deck), slug(deck.name) + '.revela.json');
+    milestone('exported');
   } catch (e) { alertDialog(errorText(e)); }
 }
 async function newFolder() {

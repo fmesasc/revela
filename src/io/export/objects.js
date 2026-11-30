@@ -17,6 +17,7 @@ import { blockHTML } from '../formats/html.js';
 import { hydrateStatic, rasterize } from './images.js';
 import { styled } from '../../features/document/master.js';
 import { download, slug } from '../files.js';
+import { milestone } from '../../core/milestones.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
@@ -168,7 +169,7 @@ export async function exportObjects(blocks, { mode = 'together', ...opts } = {})
   if (!blocks.length) return;
   if (mode === 'original') {
     const { blob, ext } = await originalImage(blocks[0]);
-    return download(blob, `${baseName(blocks[0])}.${ext}`);
+    milestone('exported'); return download(blob, `${baseName(blocks[0])}.${ext}`);
   }
   if (mode === 'each' && blocks.length > 1) {
     await loadScript(JSZIP, 'JSZip');
@@ -178,8 +179,8 @@ export async function exportObjects(blocks, { mode = 'together', ...opts } = {})
       let name = baseName(b), n = 1; while (used.has(name)) name = `${baseName(b)}-${++n}`; used.add(name);
       zip.file(`${name}.${ext}`, blob);
     }
-    return download(await zip.generateAsync({ type: 'blob' }), `${slug(state.deck.name)}-${t('objetos')}.zip`);
+    milestone('exported'); return download(await zip.generateAsync({ type: 'blob' }), `${slug(state.deck.name)}-${t('objetos')}.zip`);
   }
   const { blob, ext } = await objectsFile(blocks, opts);
-  download(blob, `${blocks.length === 1 ? baseName(blocks[0]) : slug(state.deck.name) + '-' + t('seleccion')}.${ext}`);
+  download(blob, `${blocks.length === 1 ? baseName(blocks[0]) : slug(state.deck.name) + '-' + t('seleccion')}.${ext}`); milestone('exported');
 }

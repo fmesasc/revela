@@ -11,6 +11,7 @@ import { driveShareSealed, gdriveConfig } from '../cloud/gdrive.js';
 import { serverShare, serverSealedURL } from '../cloud/shareserver.js';
 import { t, currentLang } from '../../i18n/index.js';
 import { portable } from '../../core/mediastore.js';
+import { milestone } from '../../core/milestones.js';
 
 const OPENER_TEXTS = () => ({ locked: t('Presentación protegida'), ask: t('Escribe la contraseña para verla.'), open: t('Abrir'),
   wrong: t('Contraseña incorrecta.'), nokey: t('Falta la clave del enlace: cópialo entero, con lo que va detrás de «#».'),
@@ -25,7 +26,7 @@ export async function publish({ where = 'file', password = null, days = 0, domai
   // key in its address, it wouldn't open from where it is uploaded — Moodle, a school site — without it.)
   if (where === 'file' && !password) {
     const p = htmlParts(deck), { html } = await offlineHTML(p.html), file = `${slug(name)}.html`;
-    download(partsBlob(html, p.files), file);
+    download(partsBlob(html, p.files), file); milestone('exported');
     return { where, file, key: null, suffix: '' };
   }
   const { env, key } = await seal(buildHTML(deck), { password });
@@ -33,7 +34,7 @@ export async function publish({ where = 'file', password = null, days = 0, domai
     // A single page that opens itself: upload it anywhere (a school site, Moodle…).
     const page = openerPageHTML({ env, lang: currentLang(), texts: OPENER_TEXTS() });
     const file = `${slug(name)}-${t('protegida')}.html`;
-    download(new Blob([page], { type: 'text/html' }), file);
+    download(new Blob([page], { type: 'text/html' }), file); milestone('exported');
     return { where, file, key, suffix: key ? `#k=${key}` : '' };
   }
   if (where === 'drive') {

@@ -16,6 +16,7 @@ import { opacityOf } from '../../core/model.js';
 import { wordartSize } from '../../render/textfit.js';
 import { morphPlan, morphSig } from '../../features/animation/morph.js';
 import { stretchSVG } from '../../core/svgstretch.js';
+import { milestone } from '../../core/milestones.js';
 export { morphPlan, morphSig };                // (for tests and older callers)
 import { state } from '../../core/store.js';
 import { REVEAL, KATEX, MODEL_VIEWER, GIFUCT, PDFJS, VISION, SELFIE_MODEL, POSE_MODEL, FACE_MODEL, PANNELLUM, MAPLIBRE, MAPLIBRE_RTL, LOTTIE } from '../../core/vendor.js';
@@ -1155,7 +1156,7 @@ function dedupeMedia(html) {
 // `libs`: also the libraries it uses and its fonts (offline-libs.js). → { offline, libs, missing }
 export async function exportHTML({ libs = false, say } = {}) {
   const p = htmlParts(await portable(state.deck)), r = await offlineHTML(p.html, { libs, say });   // (files by address, as data: core/mediastore.js)
-  download(partsBlob(r.html, p.files), slug(state.deck.name) + '.html');
+  download(partsBlob(r.html, p.files), slug(state.deck.name) + '.html'); milestone('exported');
   return r;
 }
 const inlined = new Map();

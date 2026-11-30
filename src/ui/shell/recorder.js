@@ -9,6 +9,7 @@ import { state } from '../../core/store.js';
 import { alertDialog } from '../dialogs/dialog.js';
 import { t } from '../../i18n/index.js';
 import { openPrompter } from './prompter.js';
+import { milestone } from '../../core/milestones.js';
 
 let active = null;
 
@@ -58,7 +59,7 @@ export async function recordSlideshow() {
     const blob = await rec.stop(); if (!blob.size) return;
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = (state.deck.name || 'presentacion').replace(/[^\p{L}\p{N}]+/gu, '-') + '.webm'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000); milestone('exported');
   };
   present({ fullscreen: false, onEnd: save });
   rec.ended.then(save);

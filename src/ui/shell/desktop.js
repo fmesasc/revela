@@ -26,6 +26,7 @@ import { confirmDialog, alertDialog } from '../dialogs/dialog.js';
 import { undo, redo, canRedo, setHistoryLimit, state, docEpoch } from '../../core/store.js';
 import { slug } from '../../io/files.js';
 import { t } from '../../i18n/index.js';
+import { milestone } from '../../core/milestones.js';
 import { OFFICIAL_SITE } from '../../core/config.js';
 import { setDeskApi, holdDesktopFile, openDeskZip, registerDiskMedia } from '../../io/deskzip.js';
 import { setPackageSaver, extOf } from '../../io/formats/package.js';
@@ -265,6 +266,7 @@ async function savePackage(deck, name, { path: over = null, remember: keep = fal
   const json = JSON.stringify({ format: 'revela-package', version: 1, files, deck: light });
   const path = await invoke('save_package', { name: encodeURIComponent(name), json, files: list, ...(over && { path: over }) });
   if (path && keep) remember(path);
+  if (path) milestone('exported');                         // (a file of their own on disk: core/milestones.js)
   if (path) toast(over ? t('Guardado') : t('Guardado en {path}').replace('{path}', path));
   return path;
 }

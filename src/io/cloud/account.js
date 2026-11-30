@@ -61,7 +61,19 @@ function spent(n) {
 export async function refreshAccount() {
   if (!hasAccounts()) return null;
   try { me = await api('me'); } catch (e) { if (e.status === 401) me = null; else throw e; }
-  changed(); return me;
+  askedDay = today(); changed(); return me;
+}
+// Used on a new day without opening it again (a tab or the app left open): asked again, once, when the person comes back
+// to it or touches it — the server notes the days an account is used by what is asked of it.
+let askedDay = '', asking = false;
+const today = () => new Date().toISOString().slice(0, 10);
+export function newDayCheck() {
+  if (!me || asking || askedDay === today() || globalThis.document?.visibilityState === 'hidden') return null;
+  asking = true; return refreshAccount().catch(() => {}).finally(() => { asking = false; });
+}
+export function watchNewDay() {
+  for (const e of ['visibilitychange', 'pointerdown', 'keydown']) document.addEventListener(e, () => { newDayCheck(); }, { capture: true, passive: true });
+  window.addEventListener('focus', () => { newDayCheck(); });
 }
 
 // ---- Signing in on the web: Google's own window, then the server checks the token with Google ----

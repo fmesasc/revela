@@ -13,6 +13,7 @@ import { download, slug } from '../files.js';
 import { watermarkHTML } from '../../features/document/watermark.js';
 import { specOf, applyLook, decorate } from '../../render/imagelook.js';
 import { applyAdjustments, fitRect } from './objects.js';
+import { milestone } from '../../core/milestones.js';
 
 
 // Fill in what the exported page draws with scripts, for rasterising: KaTeX
@@ -278,11 +279,11 @@ export async function exportImages({ type = 'png', all = false } = {}) {
   try {
     if (!all) {
       const blob = await slideImageBlob(state.deck.slides[state.ui.slideIndex], type);
-      if (blob) download(blob, `${name}-${state.ui.slideIndex + 1}.${type}`);
+      if (blob) { download(blob, `${name}-${state.ui.slideIndex + 1}.${type}`); milestone('exported'); }
       return;
     }
     const blob = await buildImagesZip(state.deck, type);
-    download(blob, `${name}-${type}.zip`);
+    download(blob, `${name}-${type}.zip`); milestone('exported');
   } catch (e) {
     alertUser(t('No se pudo exportar la imagen: ') + e.message);
   }

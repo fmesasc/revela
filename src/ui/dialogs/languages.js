@@ -10,6 +10,7 @@ import { cleanHTML } from '../../features/document/sanitize.js';
 import * as L from '../../features/document/languages.js';
 import * as cd from '../../io/cloud/clouddocs.js';
 import { alertDialog, confirmDialog } from './dialog.js';
+import { milestone } from '../../core/milestones.js';
 
 const looksHTML = s => /<[a-z][^>]*>/i.test(s);
 // A cell's text shown as it reads: formatted (cleaned) when it is HTML, as written otherwise.
@@ -121,7 +122,7 @@ export function openLanguages() {
     else if (b.matches('.lg-html')) {
       const H = await import('../../io/formats/html.js'), F = await import('../../io/files.js');
       const { html } = await H.offlineHTML(H.buildHTML(await (await import('../../core/mediastore.js')).portable(L.deckIn(d, see()))));
-      F.download(new Blob([html], { type: 'text/html' }), `${F.slug(d.name)}-${see()}.html`);
+      F.download(new Blob([html], { type: 'text/html' }), `${F.slug(d.name)}-${see()}.html`); milestone('exported');
     } else if (b.matches('.lg-link')) {
       const link = cd.embedLink(cd.cloudDoc().id) + '&lang=' + encodeURIComponent(see());
       try { await navigator.clipboard.writeText(link); b.textContent = t('Copiado'); } catch { alertDialog(link); }

@@ -9,6 +9,7 @@ import { signedIn, apiFor, cloudReady } from './othercloud.js';
 import { approxSize } from '../../core/model.js';
 import { packDeck, deckFile } from '../../core/deckfile.js';
 import { portable, liveBytes } from '../../core/mediastore.js';
+import { milestone } from '../../core/milestones.js';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive';
 const LS = 'revela.onedrive.file';
@@ -76,7 +77,7 @@ export async function openOneDrive(item) {
 async function put({ id = null, folder = null, name = '', body, type, ifMatch = null }) {
   const a = api(), blob = body instanceof Blob ? body : new Blob([body], { type });
   const target = id ? `${GRAPH}/items/${encodeURIComponent(id)}` : `${GRAPH}/items/${encodeURIComponent(folder || 'root')}:/${encodeURIComponent(name)}:`;
-  if (blob.size < 4e6) return a(`${target}/content`, { method: 'PUT', headers: { 'Content-Type': type, ...(ifMatch && { 'If-Match': ifMatch }) }, body: blob });
+  if (blob.size < 4e6) { const f = await a(`${target}/content`, { method: 'PUT', headers: { 'Content-Type': type, ...(ifMatch && { 'If-Match': ifMatch }) }, body: blob }); milestone('onedrive'); return f; }
   const s = await a(`${target}/createUploadSession`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(ifMatch && { 'If-Match': ifMatch }) },
     body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }) });
   let last = null;
@@ -86,7 +87,7 @@ async function put({ id = null, folder = null, name = '', body, type, ifMatch = 
     if (!r.ok) throw Object.assign(new Error('UPLOAD'), { status: r.status });
     last = await r.json().catch(() => null);
   }
-  return last;
+  milestone('onedrive'); return last;
 }
 const cleanName = n => String(n || '').replace(/[\\/:*?"<>|#%]/g, '').replace(/\.revela\.json$|\.json$|\.pptx$|\.pdf$/i, '').trim().slice(0, 120);
 // The file's content: core/deckfile.js (repeated pictures once; in pieces when big — one huge text ran the tab out of

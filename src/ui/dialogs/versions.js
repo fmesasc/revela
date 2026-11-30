@@ -3,6 +3,7 @@
 import { listVersions, restoreVersion, deleteVersion, saveVersion, versionDeck } from '../../features/collab/versions.js';
 import { confirmDialog, promptDialog, alertDialog } from './dialog.js';
 import { t, currentLang } from '../../i18n/index.js';
+import { milestone } from '../../core/milestones.js';
 
 export async function openVersions() {
   document.getElementById('versions-modal')?.remove();
@@ -37,7 +38,7 @@ export async function openVersions() {
         const d = await versionDeck(v.id); if (!d) return;
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' }));
         a.download = `${(d.name || 'presentacion').replace(/[^\p{L}\p{N}]+/gu, '-')}-${new Date(v.time).toISOString().slice(0, 16).replace(/[:T]/g, '')}.revela.json`;
-        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); milestone('exported');
       });
       li.querySelector('[data-a="del"]').addEventListener('click', async () => { await deleteVersion(v.id); fill(); });
       list.appendChild(li);

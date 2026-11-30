@@ -28,6 +28,7 @@ import { animTimeline, animEntries, isEntrance, motionPoints } from '../../featu
 import { download } from '../files.js';
 import { writeTheme } from './ooxml-theme.js';
 import { portable } from '../../core/mediastore.js';
+import { milestone } from '../../core/milestones.js';
 
 
 
@@ -855,7 +856,7 @@ export async function exportPPTX({ say = null } = {}) {
     : p.step === 'pictures' ? t('Dibujando las imágenes… {p} %').replace('{p}', Math.round(100 * p.done / p.of))
     : t('Diapositiva {i} de {n}').replace('{i}', p.slide).replace('{n}', p.of)));
   try {
-    download(await buildPptxBlob(state.deck, { progress }), slug(state.deck.name) + '.pptx');
+    download(await buildPptxBlob(state.deck, { progress }), slug(state.deck.name) + '.pptx'); milestone('exported');
     return true;
   } catch (e) { alertUser(t('No se pudo exportar a PowerPoint: ') + (e.message || e)); return false; }
 }

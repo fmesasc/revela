@@ -155,10 +155,11 @@ export function checkpoint(later = false) {
   return true;
 }
 // Who wants to know what each edit changed (track changes): fn(before, after).
-// Not told of remote changes, undo/redo or edits made with { track: false }.
+// Not told of remote changes, undo/redo or edits made with { track: false }. The third argument says { replace } when
+// the change is another presentation taking this one's place.
 const editWatchers = new Set();
 export const onEdit = fn => { editWatchers.add(fn); return () => editWatchers.delete(fn); };
-export function commit(fn, { history = true, force = false, comment = false, track = true } = {}) {
+export function commit(fn, { history = true, force = false, comment = false, track = true, replace = false } = {}) {
   // A deck marked as final is read-only: edits are refused (selection and
   // other UI changes, which don't record history, still work). So is a shared
   // one opened to view (or only to comment: then comments are allowed).
@@ -179,7 +180,7 @@ export function commit(fn, { history = true, force = false, comment = false, tra
   if (history) { if (base && !toBase) base = snapshot(state.deck); else { base = null; settle(); } }
   // (Different from `before` when exactly one of the two found a change; when both did, the edit may have undone
   // what was typed: compared.)
-  if (before && (typed !== made || (typed && !same(before, state.deck)))) editWatchers.forEach(w => { try { w(before, state.deck); } catch {} });
+  if (before && (typed !== made || (typed && !same(before, state.deck)))) editWatchers.forEach(w => { try { w(before, state.deck, { replace }); } catch {} });
 }
 
 export function mutate(fn) { commit(fn, { history: false }); }
@@ -283,5 +284,5 @@ export function replaceDeck(deck) {
   leaving(); epoch++;
   // (Also from a presentation marked as final: that protects it, not the app.)
   deck = deckFilter(deck);
-  commit(() => { state.deck = deck; state.ui.slideIndex = 0; state.ui.selection = null; state.ui.multi = []; state.ui.slideSel = []; state.ui.slidePick = false; state.ui.navFocus = false; state.ui.editMaster = false; }, { force: true });
+  commit(() => { state.deck = deck; state.ui.slideIndex = 0; state.ui.selection = null; state.ui.multi = []; state.ui.slideSel = []; state.ui.slidePick = false; state.ui.navFocus = false; state.ui.editMaster = false; }, { force: true, replace: true });
 }

@@ -7,6 +7,7 @@ import { approxSize } from '../../core/model.js';
 import { jsonBlob } from '../../core/jsonblob.js';
 import { packDeck } from '../../core/deckfile.js';
 import { packageBlob, packageSaver } from './package.js';
+import { milestone } from '../../core/milestones.js';
 
 // The file: its repeated pictures, videos and sounds once (core/deckfile.js); indented when small (readable); without
 // indenting and written in pieces when big — a presentation with hundreds of MB of media as one text ran the tab out
@@ -24,7 +25,7 @@ export function projectBlob(deck) {
 // (cancelled there).
 export async function saveProject({ onProgress } = {}) {
   const name = slug(state.deck.name) + '.revela', saver = packageSaver();
-  if (saver) return (await saver(state.deck, name)) ? 'package' : null;
-  download(await packageBlob(state.deck, { onProgress }), name);
-  return 'package';
+  if (saver && !(await saver(state.deck, name))) return null;
+  if (!saver) download(await packageBlob(state.deck, { onProgress }), name);
+  milestone('exported'); return 'package';
 }

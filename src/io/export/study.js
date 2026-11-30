@@ -14,6 +14,7 @@ import { t, currentLang } from '../../i18n/index.js';
 import { currentPalette, deckFontStacks } from '../../features/design/palettes.js';
 import { ACTIVITIES, publicActivity, gradeActivity, gradeAnswer } from '../../features/live/grading.js';
 import { download, slug } from '../files.js';
+import { milestone } from '../../core/milestones.js';
 
 const lines = html => plainText(String(html || '').replace(/<(br|\/p|\/div|\/li|\/h\d)\b[^>]*>/gi, '\n$&')).split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 const split = l => { const x = String(l).split('='); return [x[0].trim(), x.slice(1).join('=').trim()]; };
@@ -123,7 +124,7 @@ export function exportStudy(deck = state.deck, opts = {}) {
   const D = studyData(deck, opts);
   if (!D.cards.length && !D.items.length) return 0;
   // (Its files by address — core/mediastore.js — as data: the page is opened elsewhere.)
-  import('../../core/mediastore.js').then(m => m.portable(deck)).then(d => download(new Blob([studyHTML(d, opts)], { type: 'text/html' }), slug(deck.name) + '-' + slug(t('Fichas y práctica')) + '.html'));
+  import('../../core/mediastore.js').then(m => m.portable(deck)).then(d => { download(new Blob([studyHTML(d, opts)], { type: 'text/html' }), slug(deck.name) + '-' + slug(t('Fichas y práctica')) + '.html'); milestone('exported'); });
   return D.cards.length + D.items.length;
 }
 

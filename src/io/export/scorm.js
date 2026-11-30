@@ -21,6 +21,7 @@ import { OFFICIAL_SITE } from '../../core/config.js';
 import { offlineHTML, htmlParts, partsBlob } from '../formats/html.js';
 import { download, slug } from '../files.js';
 import { portable } from '../../core/mediastore.js';
+import { milestone } from '../../core/milestones.js';
 
 const xml = s => String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 
@@ -116,6 +117,6 @@ export async function buildScorm(deck = state.deck, { pass = 50, docId = null } 
 }
 export async function exportScorm(opts) {
   const r = await buildScorm(state.deck, opts);
-  download(r.blob, slug(state.deck.name) + (opts?.docId ? '.scorm-dinamico.zip' : '.scorm.zip'));
+  download(r.blob, slug(state.deck.name) + (opts?.docId ? '.scorm-dinamico.zip' : '.scorm.zip')); milestone('exported');
   return r.offline;
 }

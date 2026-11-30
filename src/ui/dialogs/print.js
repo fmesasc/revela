@@ -8,6 +8,7 @@ import { t } from '../../i18n/index.js';
 import { state } from '../../core/store.js';
 import { alertDialog } from './dialog.js';
 import { toast } from '../shell/toast.js';
+import { milestone } from '../../core/milestones.js';
 
 export function openHandoutDialog() {
   document.getElementById('handout-modal')?.remove();
@@ -95,7 +96,7 @@ export function openVideoDialog() {
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = (state.deck.name || 'presentacion').replace(/[^\p{L}\p{N}]+/gu, '-') + '.' + type; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      running = false; close(); toast(t('Vídeo descargado.'));
+      milestone('exported'); running = false; close(); toast(t('Vídeo descargado.'));
     } catch (e) {
       running = false; go.disabled = false; prog.hidden = true; back.querySelector('.vd-stop').hidden = true;
       if (e.message === 'STOPPED') return;

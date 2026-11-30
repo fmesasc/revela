@@ -42,7 +42,7 @@ env.FETCH = async (url, init = {}) => {
   const u = String(url);
   if (u.startsWith('https://oauth2.googleapis.com/tokeninfo')) {
     const t = new URL(u).searchParams.get('access_token');
-    const who = { 'tok-ana': { sub: '111', email: 'ana@example.com' }, 'tok-luis': { sub: '222', email: 'luis@example.com' }, 'tok-eva': { sub: '444', email: 'eva@example.com' }, 'tok-rosa': { sub: '555', email: 'rosa@escuela.example' }, 'tok-pepe': { sub: '666', email: 'pepe@escuela.example' }, 'tok-mar': { sub: '777', email: 'mar@example.com' }, 'tok-sol': { sub: '888', email: 'sol@example.com' }, 'tok-teo': { sub: '999', email: 'teo@example.com' }, 'tok-ines': { sub: '1010', email: 'ines@example.com' }, 'tok-gil': { sub: '1212', email: 'gil@example.com' }, 'tok-noa': { sub: '1313', email: 'noa@example.com' }, 'tok-pia': { sub: '1414', email: 'pia@example.com' }, 'tok-tess': { sub: '1515', email: 'tess@example.com' }, 'tok-ivo': { sub: '1616', email: 'ivo@example.com' }, 'tok-ada': { sub: '1717', email: 'ada@example.com' }, 'tok-bea': { sub: '1818', email: 'bea@example.com' }, 'tok-cid': { sub: '1919', email: 'cid@example.com' }, 'tok-dan': { sub: '2020', email: 'dan@example.com' }, 'tok-zoe': { sub: '2121', email: 'zoe@example.com' }, 'tok-kai': { sub: '2222', email: 'kai@example.com' }, 'tok-lia': { sub: '2323', email: 'lia@example.com' }, 'tok-sto': { sub: '2424', email: 'sto@example.com' }, 'tok-una': { sub: '2525', email: 'una@example.com' }, 'tok-tour': { sub: '2626', email: 'tour@example.com' }, 'tok-tour2': { sub: '2727', email: 'tour2@example.com' }, 'tok-tour3': { sub: '2828', email: 'tour3@example.com' }, 'tok-nwa': { sub: '3001', email: 'nwa@example.com' }, 'tok-nwb': { sub: '3002', email: 'nwb@example.com' }, 'tok-nwc': { sub: '3003', email: 'nwc@example.com' }, 'tok-nwd': { sub: '3004', email: 'nwd@example.com' }, 'tok-nwe': { sub: '3005', email: 'nwe@example.com' }, 'tok-nwf': { sub: '3006', email: 'nwf@example.com' }, 'tok-err': { sub: '3101', email: 'erra@example.com' }, 'tok-big1': { sub: '3201', email: 'big1@example.com' }, 'tok-big2': { sub: '3202', email: 'big2@example.com' } }[t];
+    const who = { 'tok-ana': { sub: '111', email: 'ana@example.com' }, 'tok-luis': { sub: '222', email: 'luis@example.com' }, 'tok-eva': { sub: '444', email: 'eva@example.com' }, 'tok-rosa': { sub: '555', email: 'rosa@escuela.example' }, 'tok-pepe': { sub: '666', email: 'pepe@escuela.example' }, 'tok-mar': { sub: '777', email: 'mar@example.com' }, 'tok-sol': { sub: '888', email: 'sol@example.com' }, 'tok-teo': { sub: '999', email: 'teo@example.com' }, 'tok-ines': { sub: '1010', email: 'ines@example.com' }, 'tok-gil': { sub: '1212', email: 'gil@example.com' }, 'tok-noa': { sub: '1313', email: 'noa@example.com' }, 'tok-pia': { sub: '1414', email: 'pia@example.com' }, 'tok-tess': { sub: '1515', email: 'tess@example.com' }, 'tok-ivo': { sub: '1616', email: 'ivo@example.com' }, 'tok-ada': { sub: '1717', email: 'ada@example.com' }, 'tok-bea': { sub: '1818', email: 'bea@example.com' }, 'tok-cid': { sub: '1919', email: 'cid@example.com' }, 'tok-dan': { sub: '2020', email: 'dan@example.com' }, 'tok-zoe': { sub: '2121', email: 'zoe@example.com' }, 'tok-kai': { sub: '2222', email: 'kai@example.com' }, 'tok-lia': { sub: '2323', email: 'lia@example.com' }, 'tok-sto': { sub: '2424', email: 'sto@example.com' }, 'tok-una': { sub: '2525', email: 'una@example.com' }, 'tok-tour': { sub: '2626', email: 'tour@example.com' }, 'tok-tour2': { sub: '2727', email: 'tour2@example.com' }, 'tok-tour3': { sub: '2828', email: 'tour3@example.com' }, 'tok-nwa': { sub: '3001', email: 'nwa@example.com' }, 'tok-nwb': { sub: '3002', email: 'nwb@example.com' }, 'tok-nwc': { sub: '3003', email: 'nwc@example.com' }, 'tok-nwd': { sub: '3004', email: 'nwd@example.com' }, 'tok-nwe': { sub: '3005', email: 'nwe@example.com' }, 'tok-nwf': { sub: '3006', email: 'nwf@example.com' }, 'tok-err': { sub: '3101', email: 'erra@example.com' }, 'tok-big1': { sub: '3201', email: 'big1@example.com' }, 'tok-big2': { sub: '3202', email: 'big2@example.com' }, 'tok-ret': { sub: '4001', email: 'ret@example.com' }, 'tok-ret2': { sub: '4002', email: 'ret2@example.com' }, 'tok-ret3': { sub: '4003', email: 'ret3@example.com' } }[t];
     if (t === 'tok-otraapp') return Response.json({ aud: 'otra-app', sub: '333', email: 'x@example.com', email_verified: 'true' });
     return who ? Response.json({ aud: CID, ...who, email_verified: 'true', expires_in: 3000 }) : new Response('bad', { status: 400 });
   }
@@ -1301,6 +1301,76 @@ ok((await req('GET', '/api/s/' + 'x'.repeat(22))).status === 404, 'compartir tam
     ok((await A('GET', '/access')).j.access.some(x => x.sub === '1414') && (await A('GET', '/access?day=2000-01-01')).j.access.length === 0, 'accesos: el registro de todos, y por día'); }
   { const g = (await A('GET', '/growth?days=30')).j, last = g.days.at(-1); ok(g.days.length === 30 && last.day === new Date().toISOString().slice(0, 10) && last.total >= 1 && last.active >= 1 && g.days[0].active === null, 'crecimiento: 30 días, total de cuentas y activas de hoy (antes de empezar a contarlas: nulo)'); }
   { const r = (await A('GET', '/retention?weeks=4')).j; ok(Array.isArray(r.weeks) && r.weeks.length >= 1 && r.total >= 1 && r.weeks.every(w => w.n >= 1 && w.activated <= w.n && w.d7 <= w.mature7 && w.d30 <= w.mature30) && r.active7 >= 1 && r.activeSince, 'retención: cohortes por semana de alta, con guardó / volvió 7 y 30 días coherentes y activas de hoy'); }
+  // ---- Retention, whole: sign-up → session → check → seen / touch → directory 'access' → 'da:<day>' → 'retention' ----
+  { const DAY = 864e5, realNow = Date.now, today = new Date(realNow()).toISOString().slice(0, 10);
+    const monday = Date.parse(today) - (((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7) + 21) * DAY, dayAt = i => new Date(monday + i * DAY).toISOString().slice(0, 10);
+    const at = (i, h = 12) => { Date.now = () => monday + i * DAY + h * 36e5; };
+    const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName('directory')), dm = env.DIRECTORY.inst.get('directory').ctx.storage.m;
+    const rec = sub => dm.get('u:' + sub), active = i => dm.get('da:' + dayAt(i)) || [];
+    const enter = async tok => cookieFrom(await req('POST', '/api/login', { body: { accessToken: tok, terms: TERMS } }));
+    const me = async c => (await req('GET', '/api/me', { headers: { Cookie: c } })).json();
+    const post = (c, path, body) => req('POST', '/api' + path, { headers: { Cookie: c }, body });
+    // (Read as of today, whatever day is being simulated: which windows have ended depends on it.)
+    const week = async () => { const sim = Date.now; Date.now = realNow; try { return (await A('GET', '/retention?weeks=8')).j.weeks.find(w => w.week === dayAt(0)); } finally { Date.now = sim; } };
+    try {
+      // (The daily activity began before: this week is exact, not «approx».)
+      await dir.fetch('https://dir/access', { method: 'POST', body: JSON.stringify({ sub: 'x', at: monday - DAY }) });
+      at(0, 23.9); const c1 = await enter('tok-ret'), c2 = await enter('tok-ret2'), c3 = await enter('tok-ret3');
+      let w = await week();
+      ok(w && w.n === 3 && w.d7 === 0 && w.mature7 === 3 && !w.approx && w.activated === 0 && w.tracked === 3 && w.made === 0 && w.back === 0, 'retención: tres altas sin volver: ' + JSON.stringify(w));
+      // Ten minutes later, but another day: it counts (the 20-minute pause never swallows a new day).
+      at(1, 0.07); await me(c1);
+      ok(active(1).includes('4001') && rec('4001').lastSeen === dayAt(1), 'actividad: volver a los diez minutos, ya en otro día, queda anotado: ' + JSON.stringify([active(1), rec('4001').lastSeen]));
+      // The directory fails (the day's quota spent…): the next request says it again.
+      const get = env.DIRECTORY.get; env.DIRECTORY.get = id => { const o = get(id); return { fetch: async (u, i) => (String(u).endsWith('/access') ? new Response('no', { status: 500 }) : o.fetch(u, i)) }; };
+      try { at(3); await me(c2); } finally { env.DIRECTORY.get = get; }
+      ok(!active(3).includes('4002'), 'actividad: con el directorio caído no se anota');
+      at(3, 12.05); await me(c2);
+      ok(active(3).includes('4002'), 'actividad: la siguiente petición (un minuto después) la vuelve a decir');
+      // An administrator looking as the person isn't the person using it.
+      at(4); const acc3 = env.ACCOUNTS.get('u:4003'), call3 = async (op, b) => (await acc3.fetch('https://do/' + op, { method: 'POST', body: JSON.stringify(b) })).json();
+      const imp = await call3('impersonate', { by: 'jefe@example.com' }), got = await call3('imp-consume', { code: imp.code });
+      const view = c3.split('=')[0] + '=' + Buffer.from('4003').toString('base64url') + '.' + got.secret;
+      ok((await me(view)).email === 'ret3@example.com' && !active(4).includes('4003') && env.ACCOUNTS.inst.get('u:4003').ctx.storage.m.get('lastSeen') === dayAt(0), 'actividad: «ver como este usuario» no cuenta como uso suyo');
+      w = await week();
+      ok(w.d7 === 2 && w.back === 2 && w.mature7 === 3, 'retención: dos de tres volvieron en los 7 días: ' + JSON.stringify(w));
+      // Where each one saved: only the fact and the day of the first time.
+      ok((await post(c1, '/saved/seen', { where: 'icloud' })).status === 400 && (await post(c1, '/milestone', { k: 'otro' })).status === 400 && (await req('POST', '/api/milestone', { body: { k: 'made' } })).status === 401, 'uso: solo lo conocido, y con sesión');
+      ok((await req('POST', '/api/milestone', { headers: { Cookie: c1 }, origin: 'https://malo.example', body: { k: 'made' } })).status === 403, 'uso: desde otra web, no');
+      at(5); let m = await me(c1); ok(Array.isArray(m.marks) && !m.marks.length && Array.isArray(m.saved) && !m.saved.length, 'uso: /me dice qué hay anotado (nada aún)');
+      await post(c1, '/saved/seen', { where: 'onedrive', title: 'secreto' }); await post(c1, '/milestone', { k: 'made', title: 'secreto' }); await post(c1, '/milestone', { k: 'presented' });
+      await post(c2, '/drive/seen', { id: 'k0123456789abcdef', title: 'T', slides: 3, bytes: 10 }); await post(c2, '/drive/seen', { id: 'k0123456789abcdef', gone: true });
+      const doc = await (await post(c3, '/docs', { deck: { name: 'N', slides: [{ id: 's1', blocks: [] }] } })).json();
+      await post(c3, `/docs/${doc.id}/delete`, {});
+      at(6); await post(c1, '/milestone', { k: 'made' }); await post(c1, '/saved/seen', { where: 'onedrive' });
+      ok(rec('4001').marks.made === dayAt(5) && rec('4001').saved.onedrive === dayAt(5) && !JSON.stringify([rec('4001'), [...env.ACCOUNTS.inst.get('u:4001').ctx.storage.m]]).includes('secreto'), 'uso: la primera fecha, sin títulos ni contenido: ' + JSON.stringify(rec('4001')));
+      m = await me(c1); ok(m.marks.join() === 'made,presented' && m.saved.join() === 'onedrive', 'uso: /me no hace repetirlo');
+      w = await week();
+      ok(w.activated === 3 && w.saved.onedrive === 1 && w.saved.drive === 1 && w.saved.cloud === 1 && w.saved.dropbox === 0 && w.made === 1 && w.presented === 1 && w.exported === 0, 'retención: guardó cuenta Drive (aunque ya esté en la papelera), OneDrive y la nube (aunque se borrara): ' + JSON.stringify(w));
+      // An account from before the milestones: no data (not «never»), and where it saved, filled in from what it has.
+      const st2 = env.ACCOUNTS.inst.get('u:4002').ctx.storage.m; st2.delete('marksFrom'); st2.delete('saved');
+      { const r = { ...rec('4002') }; delete r.saved; delete r.marks; dm.set('u:4002', r); }
+      let r = (await A('GET', '/retention?weeks=8')).j;
+      ok(r.pending >= 1 && (await week()).saved.drive === 0, 'retención: las cuentas de antes quedan pendientes: ' + r.pending);
+      for (let i = 0, more = true; more && i < 30; i++) more = (await A('POST', '/retention/fill', { body: {} })).j.more;
+      r = (await A('GET', '/retention?weeks=8')).j; w = await week();
+      ok(r.pending === 0 && w.saved.drive === 1 && w.tracked === 2 && w.activated === 3 && rec('4002').marks === null, 'retención: rellenado con lo que había (Drive, del mes guardado); sin hitos: sin dato: ' + JSON.stringify([r.pending, w]));
+      await post(c2, '/milestone', { k: 'made' }); ok(!st2.has('marks') && (await me(c2)).marks === null, 'hitos: de una cuenta de antes no se anotan (no sería la primera vez)');
+      // «Descargar mis datos», objecting, and deleting the account.
+      const ex = await (await req('GET', '/api/account/export', { headers: { Cookie: c1 } })).json();
+      ok(ex.usage.marks.made === dayAt(5) && ex.usage.saved.onedrive === dayAt(5) && ex.usage.notedSince && Array.isArray(ex.accesses) && ex.accesses.length && Array.isArray(ex.driveFiles), 'mis datos: hitos, dónde guardó y accesos');
+      ok((await A('POST', '/marks-off', { body: { sub: '4001', off: true } })).status === 400, 'oposición: con motivo');
+      await A('POST', '/marks-off', { body: { sub: '4001', off: true, reason: 'Lo pide' } });
+      await post(c1, '/milestone', { k: 'exported' }); await post(c1, '/saved/seen', { where: 'dropbox' });
+      m = await me(c1); ok(m.marks === null && m.saved === null && rec('4001').marks === null && rec('4001').saved === null && !env.ACCOUNTS.inst.get('u:4001').ctx.storage.m.has('marks')
+        && (await A('GET', '/audit?target=4001')).j.entries.some(e => e.action === 'marks-off'), 'oposición: se borra lo anotado y no se anota más (queda en la auditoría)');
+      await post(c1, '/account/delete', { confirm: 'ret@example.com' });
+      ok(!rec('4001') && !active(1).includes('4001') && !dm.get('acc').some(x => x.sub === '4001') && !env.ACCOUNTS.inst.get('u:4001').ctx.storage.m.size, 'borrar la cuenta: también de los días activos y de los accesos');
+      // A session renewed by whichever request comes first gets its cookie again.
+      at(20); const n = await req('GET', '/api/notices?where=editor', { headers: { Cookie: c3 } });
+      ok(/Max-Age=2592000/.test(n.headers.get('Set-Cookie') || ''), 'sesión: la renueva cualquier petición, con su cookie: ' + n.headers.get('Set-Cookie'));
+    } finally { Date.now = realNow; }
+  }
   { // The map of where users come from: the place noted at an access (city level), grouped by city, the others «unknown».
     const D = env.DIRECTORY.get(env.DIRECTORY.idFromName('directory')), geo = { cc: 'ES', region: 'Madrid', city: 'Madrid', lat: 40.42, lon: -3.7 };
     await D.fetch('https://dir/access', { method: 'POST', body: JSON.stringify({ sub: '1414', email: 'pia@example.com', at: Date.now(), how: 'use', geo }) });

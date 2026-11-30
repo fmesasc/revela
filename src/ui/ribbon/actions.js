@@ -22,6 +22,7 @@ import * as templates from '../../features/document/templates.js';
 import { openScormExport } from '../dialogs/scorm.js';
 import { openClassPace } from '../dialogs/classpace.js';
 import { downloadProject } from '../shell/downloadproject.js';
+import { milestone } from '../../core/milestones.js';
 import { exportPDF } from '../../io/export/print.js';
 import { present, openCallPresent } from '../shell/present.js';
 import { sorterOn, setSorter } from '../shell/sorter.js';
@@ -115,7 +116,7 @@ export const ACTIONS = {
     const env = await protect.encryptDeck(state.deck, pw);
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(env)], { type: 'application/json' }));
     a.download = (state.deck.name || 'presentacion').replace(/[^\p{L}\p{N}]+/gu, '-') + '.revela.json'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000); milestone('exported');
   },
   'mark-final': () => toggleFinal(),
   'signatures': () => openSignatures(),
@@ -201,7 +202,7 @@ export const ACTIONS = {
       const blob = await odp.buildODP();
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = (state.deck.name || 'presentacion').replace(/[^\p{L}\p{N}]+/gu, '-') + '.odp'; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000); milestone('exported');
     } catch (e) { alertDialog(t('No se pudo exportar: ') + e.message); return false; }
   }, t('Archivo ODP descargado.')),
   'reuse-slides': () => pickReuseFile(),

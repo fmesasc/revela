@@ -7,6 +7,7 @@
 import { state } from '../../core/store.js';
 import { slidePicture } from './images.js';
 import { download, slug } from '../files.js';
+import { milestone } from '../../core/milestones.js';
 
 const enc = new TextEncoder();
 // Helvetica's widths (its standard metrics, /1000 of the size) for ' '…'~'; accented letters as their base letter.
@@ -71,5 +72,5 @@ export async function buildPDF(deck = state.deck, { onProgress = () => {}, text 
   return pdfFromJpegs(pages, { width, height, title: deck.name || '', k: width / deck.size.w });
 }
 export async function exportPDFFile(deck = state.deck, opts = {}) {
-  download(await buildPDF(deck, opts), slug(deck.name || 'presentacion') + '.pdf');
+  download(await buildPDF(deck, opts), slug(deck.name || 'presentacion') + '.pdf'); milestone('exported');
 }

@@ -1,6 +1,7 @@
 // Application bootstrap: wire the modules together and subscribe the render.
 
-import { hasAccounts, cloudAi, refreshAccount, onAccount, account } from '../../io/cloud/account.js';
+import { hasAccounts, cloudAi, refreshAccount, onAccount, account, watchNewDay } from '../../io/cloud/account.js';
+import { mountMilestones } from '../../io/cloud/milestones.js';
 import { mountCloudStatus, mountViewAsBanner, openFromLink } from '../../ui/dialogs/cloud.js';
 import { mountNotices } from '../../ui/shell/notices.js';
 import { watchNewsAsk } from '../../ui/shell/newsask.js';
@@ -373,6 +374,7 @@ if (hasAccounts()) {
     // not the empty editor first and the presentation popping in later.)
     const opening = docIdFrom() ? openingScreen('', { delay: 0 }) : null;
     if (opening) openFromLink(undefined, { settle: opening }).finally(opening);
+    mountMilestones(); watchNewDay();
     refreshAccount().catch(() => {}).finally(() => { handleDesktopRequest(); handleConnectRequest(); handleSsoReturn(); });
     if (new URLSearchParams(location.search).has('paid')) { history.replaceState(null, '', location.pathname); alertDialog(t('¡Gracias! Tu compra se ha registrado.')); }
     // From the prices page (revelaslides.com/pricing): the account, with the product chosen.

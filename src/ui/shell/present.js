@@ -6,6 +6,7 @@ import { buildHTML } from '../../io/formats/html.js';
 import { attachLive, voteRoom } from './broadcast.js';
 import { t } from '../../i18n/index.js';
 import { confirmDialog, alertDialog } from '../dialogs/dialog.js';
+import { milestone } from '../../core/milestones.js';
 
 // Present inside a full‑screen overlay in this same page. Because the click on
 // "Presentar" is a user gesture in this document, requestFullscreen() is allowed
@@ -21,6 +22,8 @@ import { confirmDialog, alertDialog } from '../dialogs/dialog.js';
 // them elsewhere (the server, for a learning platform), else they're marked here.
 // lang: in another language of a multilingual presentation (features/document/languages.js).
 export function present({ rehearse = false, fullscreen = true, onEnd = null, onRehearsal = null, fromCurrent = false, selfPaced = false, answer = null, live = null, lang = null, votes = undefined } = {}) {
+  // (Not who answers someone's presentation from its link: that isn't presenting one's own.)
+  if (!(selfPaced && !fullscreen)) milestone('presented');
   const startAt = fromCurrent ? slidePaths(state.deck).get(state.ui.slideIndex) : null;
   const deck0 = lang ? deckIn(state.deck, lang) : state.deck;
   const deck = rehearse ? { ...deck0, slides: deck0.slides.map(s => ({ ...s, autoSlide: 0 })) } : deck0;

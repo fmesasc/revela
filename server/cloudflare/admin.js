@@ -16,7 +16,19 @@
 //
 //   GET  /api/admin/whoami                 → { email }
 //   POST /api/admin/backup { reason, include?, auditLines? } → the copy to download: only what `include` lists of { accounts, accesses, config, newsletters, audit } (once per 20 min)
-//   GET  /api/admin/retention?weeks=12     → sign-up cohorts: activated, back within 7 / 30 days (Directory 'retention')
+//   GET  /api/admin/retention?weeks=12     → sign-up cohorts (Directory 'retention'):
+//                                          { weeks: [{ week (its Monday), n, back (used it again some day after signing up),
+//                                              activated (saved a presentation somewhere the server knows of),
+//                                              saved: { cloud, drive, onedrive, dropbox } (of them, where; one may be in several),
+//                                              tracked (accounts whose milestones are noted: created since they are), made,
+//                                              presented, exported (of the tracked; tracked 0: no data, not zero),
+//                                              d7, d30, mature7, mature30 (came back, of those whose window has ended),
+//                                              approx (before the daily activity was noted: «back at all», can only overcount) }],
+//                                            total, never, active7, active30, activeSince,
+//                                            pending (accounts not asked yet where they saved: «activated» may still go up) }
+//   POST /api/admin/retention/fill         → { filled, more }   (asks up to 20 of those accounts; the panel repeats while more)
+//   POST /api/admin/marks-off              { sub, off, reason }   (the person objects to how the service is used being noted:
+//                                          erases it and notes no more; off: false, notes again)
 //   GET  /api/admin/stats                  → { users, pro, blocked, ai: { month, usd, limit }, tickets: { open, waiting, closed },
 //                                          test: { accounts (billingTest), pro (Pro only from test mode), credits } }
 //   GET  /api/admin/map?days=              → { places: [{ cc, region, city, lat, lon, n, users }], unknown, total }   (where the users come from, for the Resumen's map)
@@ -219,7 +231,8 @@ export class Directory {
       if (!a.sub) return Response.json({ error: 'bad request' }, { status: 400 });
       const old = await st.get('u:' + a.sub), rec = { sub: String(a.sub), email: String(a.email || '').toLowerCase(), name: a.name || null, plan: a.plan || 'free', until: +a.until || 0,
         credits: +a.credits || 0, created: +a.created || null, lastSeen: a.lastSeen || null, lastSeenAt: +a.lastSeenAt || null, team: a.team || null, blocked: !!a.blocked,
-        lang: a.lang ? String(a.lang).slice(0, 5) : null, news: !!a.news, newsAt: +a.newsAt || null, billingTest: !!a.billingTest, test: !!a.test, testCredits: Math.max(0, +a.testCredits || 0), bytes: Math.max(0, +a.bytes || 0), docs: Math.max(0, +a.docs || 0), updated: Date.now(), ...((a.geo || old?.geo) && { geo: a.geo || old.geo }) };
+        lang: a.lang ? String(a.lang).slice(0, 5) : null, news: !!a.news, newsAt: +a.newsAt || null, billingTest: !!a.billingTest, test: !!a.test, testCredits: Math.max(0, +a.testCredits || 0), bytes: Math.max(0, +a.bytes || 0), docs: Math.max(0, +a.docs || 0),
+        ...(a.saved !== undefined && { saved: a.saved }), ...(a.marks !== undefined && { marks: a.marks }), updated: Date.now(), ...((a.geo || old?.geo) && { geo: a.geo || old.geo }) };
       const gone = old ? [emailKey(old), seenKey(old), legacyKey(old)].filter(k => k !== emailKey(rec) && k !== seenKey(rec)) : [];
       if (gone.length) await st.delete(gone);
       await st.put({ ['u:' + rec.sub]: rec, [emailKey(rec)]: rec.sub, [seenKey(rec)]: rec.sub });
@@ -254,8 +267,9 @@ export class Directory {
       for (let i = 0; i < n; i++) { const d = day(Date.now() - (n - 1 - i) * DAY); total += created[d] || 0; out.push({ day: d, total, created: created[d] || 0, active: first && d >= first ? act.get(d) || 0 : null }); }
       return Response.json({ days: out });
     }
-    // Retention by week of sign-up: { weeks } → { weeks: [{ week, n, activated, d7, d30, approx, mature7, mature30 }], total, never, active7, active30, activeSince }.
-    // activated: has at least one presentation saved; d7 / d30: came back on some day 1–7 / 8–30 after signing up (from 'da:<day>', the
+    // Retention by week of sign-up: { weeks } → as GET /api/admin/retention (above).
+    // activated: has ever saved a presentation in Revela's cloud, Google Drive, OneDrive or Dropbox (saved, from the account:
+    // api.js usage()), or has cloud documents now; d7 / d30: came back on some day 1–7 / 8–30 after signing up (from 'da:<day>', the
     // daily-activity lists, so exact only for weeks after the first day noted — before that, «approx»: last seen at least a day after
     // creation, which can only overcount); mature*: the window has already ended, so the figure is final. never: signed up and never used it again.
     if (op === 'retention') {
@@ -264,21 +278,37 @@ export class Directory {
       const add = (d, n) => day(+new Date(d + 'T00:00:00Z') + n * DAY);
       const days = new Map(); let first = null;
       for (const [k, v] of await st.list({ prefix: 'da:' })) { const d = k.slice(3); if (!first || d < first) first = d; for (const sub of v) (days.get(sub) || days.set(sub, new Set()).get(sub)).add(d); }
-      const from = monday(Date.now() - (nW - 1) * 7 * DAY), by = {}; let total = 0, never = 0, active7 = 0, active30 = 0;
+      const from = monday(Date.now() - (nW - 1) * 7 * DAY), by = {}; let total = 0, never = 0, active7 = 0, active30 = 0, pending = 0;
       const d7 = add(today, -6), d30 = add(today, -29);
       for (const [, r] of await st.list({ prefix: 'u:', limit: 100000 })) {
+        if (r.saved === undefined) pending++;
         if (r.test || r.blocked) continue; total++;
         if (r.lastSeen >= d7) active7++; if (r.lastSeen >= d30) active30++;
         if (!r.created) continue; const c = day(r.created), seen = days.get(r.sub);
         const back = !!r.lastSeen && r.lastSeen > c; if (!back) never++;
         const w = monday(r.created); if (w < from) continue;
-        const o = by[w] || (by[w] = { week: w, n: 0, activated: 0, d7: 0, d30: 0, approx: !first || w < monday(+new Date(first + 'T00:00:00Z')), mature7: 0, mature30: 0 });
-        o.n++; if (r.docs > 0 || r.bytes > 0) o.activated++;
+        // (approx: also the week the noting began in the middle of: its first accounts' days are missing.)
+        const o = by[w] || (by[w] = { week: w, n: 0, back: 0, activated: 0, saved: { cloud: 0, drive: 0, onedrive: 0, dropbox: 0 }, tracked: 0, made: 0, presented: 0, exported: 0, d7: 0, d30: 0, approx: !first || add(w, 1) < first, mature7: 0, mature30: 0 });
+        o.n++; if (back) o.back++;
+        const now = r.docs > 0 || r.bytes > 0, where = Object.keys(o.saved).filter(k => r.saved?.[k] || (k === 'cloud' && now));
+        for (const k of where) o.saved[k]++;
+        if (where.length) o.activated++;
+        if (r.marks) { o.tracked++; for (const k of ['made', 'presented', 'exported']) if (r.marks[k]) o[k]++; }
         const in7 = o.approx ? back : !!seen && [...Array(7)].some((_, i) => seen.has(add(c, i + 1))), in30 = o.approx ? back : !!seen && [...Array(23)].some((_, i) => seen.has(add(c, i + 8)));
         if (add(c, 7) < today) { o.mature7++; if (in7) o.d7++; }
         if (add(c, 30) < today) { o.mature30++; if (in30) o.d30++; }
       }
-      return Response.json({ weeks: Object.values(by).sort((x, y) => x.week.localeCompare(y.week)), total, never, active7, active30, activeSince: first });
+      return Response.json({ weeks: Object.values(by).sort((x, y) => x.week.localeCompare(y.week)), total, never, active7, active30, activeSince: first, pending });
+    }
+    // Records from before the directory got where each account saved: up to `limit` of them (the worker asks each one).
+    if (op === 'unfilled') {
+      const subs = []; for (const [, r] of await st.list({ prefix: 'u:', limit: 100000 })) if (r.saved === undefined) subs.push(r.sub);
+      return Response.json({ subs: subs.slice(0, Math.max(1, +a.limit || 20)), left: subs.length });
+    }
+    // (One that didn't say — an account that no longer has a profile —: not asked again.)
+    if (op === 'filled') {
+      for (const sub of a.subs || []) { const r = await st.get('u:' + sub); if (r && r.saved === undefined) await st.put('u:' + sub, { ...r, saved: null, marks: null }); }
+      return Response.json({ ok: true });
     }
     // Where the users come from: { days? } (only those seen in the last days) → { places: [{ cc, region, city, lat, lon, n, users: [{ sub, email, name, plan, lastSeen }] }], unknown, total }.
     // The place is the one Cloudflare read from the IP at their latest sign-in or use (city level); users seen before the directory
@@ -304,6 +334,10 @@ export class Directory {
     }
     if (op === 'remove') {
       const old = await st.get('u:' + a.sub); if (old) await st.delete(['u:' + old.sub, emailKey(old), seenKey(old), legacyKey(old)]);
+      // (The account is gone: also out of the days it was active and of the latest accesses.)
+      const sub = String(a.sub);
+      for (const [k, v] of await st.list({ prefix: 'da:' })) if (v.includes(sub)) await st.put(k, v.filter(x => x !== sub));
+      const log = await st.get('acc'); if (log?.some(x => x.sub === sub)) await st.put('acc', log.filter(x => x.sub !== sub));
       return Response.json({ ok: true });
     }
     if (op === 'get') return Response.json({ user: (await st.get('u:' + a.sub)) || null });
@@ -736,6 +770,19 @@ export async function handleAdmin(req, env, url) {
   if (GET && path === '/whoami') return json({ email: by });
   if (GET && path === '/map') return json(await call(D, 'map', { days: +q.get('days') || 0 }));
   if (GET && path === '/retention') return json(await call(D, 'retention', { weeks: +q.get('weeks') || 12 }));
+  // (Derived figures, nothing changed in the accounts themselves: no audit line. 20 at a time: a request's limit.)
+  if (POST && path === '/retention/fill') {
+    const { subs, left } = await call(D, 'unfilled', { limit: 20 });
+    const done = (await Promise.all(subs.map(sub => call(acct(env, sub), 'dir-sync').then(() => sub, () => null)))).filter(Boolean);
+    if (done.length) await call(D, 'filled', { subs: done });
+    return json({ filled: done.length, more: left > done.length && done.length > 0 });
+  }
+  if (POST && path === '/marks-off') {
+    const reason = clip(body.reason, 500).trim(); if (!reason || typeof body.off !== 'boolean' || !(await account(body.sub))) return json({ error: 'bad request' }, 400);
+    const r = await call(acct(env, body.sub), 'admin-marks-off', { off: body.off });
+    await audit(env, { by, action: 'marks-off', target: body.sub, reason, before: r.before, after: r.after });
+    return json(r);
+  }
   if (GET && path === '/growth') return json(await call(D, 'growth', { days: +q.get('days') || 90 }));
   if (GET && path === '/stats') {
     const [u, ai, tickets, errors, openrouter, drive, runware] = await Promise.all([call(D, 'stats'), env.BUDGET ? call(stub(env.BUDGET, 'global'), 'check', { usd: 0 }) : null, call(T, 'counts'),
