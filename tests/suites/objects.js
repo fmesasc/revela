@@ -389,7 +389,7 @@ export default async function ({ R, D, frame, test, sleep, waitFor, assert, eq, 
     assert(b.bold && b.underline, 'negrita y subrayado');
     assert(D.querySelector('[data-fmt="bold"]').classList.contains('on'), 'el botón de negrita se ve activo');
     D.querySelector('[data-para="right"]').click(); await sleep(20);
-    eq(b.textAlign, 'right', 'alineación'); eq(W.getComputedStyle(box()).justifyContent, 'flex-end', 'alineada en el lienzo');
+    eq(b.textAlign, 'right', 'alineación'); assert(/^(flex|flow)-end$/.test(W.getComputedStyle(box()).justifyContent), 'alineada en el lienzo');   // (Chrome 158 reads «flex-end» back as «flow-end»)
     assert(D.querySelector('[data-para="right"]').classList.contains('on'), 'el botón de alineación se ve activo');
     R.blocks.setBoxStyle({ bg: '#00ff00', borderColor: '#0000ff', radius: 8 });
     eq(b.bg + b.borderColor, '#00ff00#0000ff', 'relleno y borde');
