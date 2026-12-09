@@ -902,4 +902,14 @@ export default async function ({ R, D, frame, test, sleep, waitFor, assert, eq, 
     } finally { box.remove(); }
     for (const p of ['vote', 'remote']) assert((await (await fetch(`/src/apps/${p}/main.js`)).text()).includes('followScriptFonts('), p);
   });
+
+  await test('deshacer con una caja de texto en edición no falla (el «blur» al quitar el elemento lo movía: replaceWith)', async () => {
+    reset(); R.blocks.addText(); const b = last(); R.store.commit(() => { b.html = 'Uno'; }); R.render(); select(b); await sleep(30);
+    const rich = richOf(b); rich.contentEditable = 'true'; rich.closest('.block').classList.add('editing'); rich.focus(); rich.innerHTML = 'Uno dos'; await sleep(10);
+    R.store.commit(() => { b.html = 'Uno dos'; }); R.render(); await sleep(20);
+    let err = ''; try { R.store.undo(); } catch (e) { err = String(e); }
+    await sleep(40);
+    eq(err, '', 'deshacer sin error');
+    assert(slide().blocks.some(x => x.id === b.id) && D.querySelector(`.block[data-id="${b.id}"]`), 'la caja sigue en el lienzo');
+  });
 }

@@ -322,7 +322,15 @@ function reconcile(b) {
   if (!el) return;
   // After undo/redo the objects are other copies: the element's handlers
   // (drag, resize, typing) hold the old one, so it is made again.
-  if (el._b !== b) { el.replaceWith(blockEl(b)); return; }
+  if (el._b !== b) {
+    // (Typing in it while undoing: taking the element out makes the browser fire its «blur», whose handler saves and draws again —
+    // and by the time we get back the element is no longer where it was, so «replaceWith» fails. The focus is let go first, and
+    // the element looked for again.)
+    const ae = document.activeElement; if (ae && ae !== document.body && el.contains(ae)) ae.blur();
+    const cur = el.parentNode ? el : stage.querySelector(`.block[data-id="${b.id}"]`);
+    if (cur?._b !== b && cur?.parentNode) cur.replaceWith(blockEl(b));
+    return;
+  }
   el.style.left = b.x + 'px'; el.style.top = b.y + 'px';
   el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
   el.style.transform = transformOf(b);
