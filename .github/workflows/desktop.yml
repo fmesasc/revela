@@ -102,6 +102,8 @@ jobs:
             desktop/src-tauri/target/**/release/bundle/**/*.app.tar.gz
             desktop/src-tauri/target/**/release/bundle/**/*.sig
           if-no-files-found: error
+          # The release job uses them in the same run; keep storage low.
+          retention-days: 3
 
   release:
     needs: build

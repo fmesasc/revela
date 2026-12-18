@@ -40,3 +40,4 @@ jobs:
         with:
           name: ai-eval
           path: ai-eval
+          retention-days: 7
